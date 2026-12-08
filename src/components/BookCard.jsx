@@ -44,7 +44,7 @@ function BookCover({ book, loading, url }) {
 }
 
 export default function BookCard({ book }) {
-  const { loading, url, description } = useCoverImage(book)
+  const { loading, url, description } = useCoverImage(book, { fetchDescription: false })
   const { title, series, volume } = parseTitle(book.title)
 
   const synopsis = description

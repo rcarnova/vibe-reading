@@ -848,7 +848,7 @@ function CriticalContext({ book, context, loading }) {
 // ─── Content — separate component so hooks are always called in stable order ──
 
 function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextStep, criticalContext, loadingCritical, similarBooks, loadingSimilar, onRegenerateSimilar }) {
-  const { loading, url, description, regenerate } = useCoverImage(book)
+  const { loading, url, description, regenerate } = useCoverImage(book, { fetchDescription: true })
   const { title, series, volume } = parseTitle(book.title)
   const { user } = useAuth()
 
