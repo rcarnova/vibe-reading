@@ -7,7 +7,7 @@ import { useCoverImage } from '../hooks/useCoverImage'
 import { parseTitle } from '../utils/parseTitle'
 import { useAuth } from '../context/AuthContext'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
-import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
+import { USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 
 const statusBadge = {
   read:     'border-[#2D6A4F] text-[#2D6A4F]',
@@ -847,7 +847,7 @@ function CriticalContext({ book, context, loading }) {
 
 // ─── Content — separate component so hooks are always called in stable order ──
 
-function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextStep, criticalContext, loadingCritical, similarBooks, loadingSimilar, onRegenerateSimilar, aiEnabled }) {
+function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextStep, criticalContext, loadingCritical, similarBooks, loadingSimilar, onRegenerateSimilar }) {
   const { loading, url, description, regenerate } = useCoverImage(book)
   const { title, series, volume } = parseTitle(book.title)
   const { user } = useAuth()
@@ -1313,7 +1313,6 @@ export default function BookDetail() {
             similarBooks={similarBooks}
             loadingSimilar={loadingSimilar}
             onRegenerateSimilar={handleRegenerateSimilar}
-            aiEnabled={aiEnabled}
           />
           {isEditing && (
             <EditModal

@@ -1,3 +1,5 @@
+import { isReadWithoutTakeaway } from '../utils/formatReadBook'
+
 const statusOptions = [
   { value: '', label: 'Tutti gli stati' },
   { value: 'read', label: 'Letto' },
@@ -18,11 +20,6 @@ const ratingOptions = [
   { value: '4', label: '4+ stelle' },
   { value: '3', label: '3+ stelle' },
 ]
-
-// "Letti senza traccia": read books with no personal takeaway yet.
-export function isReadWithoutTakeaway(book) {
-  return book.status === 'read' && !book.takeaway?.trim()
-}
 
 export default function FilterBar({ books, filters, onChange }) {
   const genres = [...new Set(books.map((b) => b.genre))].filter(Boolean).sort()

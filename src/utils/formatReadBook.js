@@ -14,6 +14,11 @@ export function formatReadBook(book) {
   return line
 }
 
+// "Letti senza traccia": read books with no personal takeaway yet.
+export function isReadWithoutTakeaway(book) {
+  return book.status === 'read' && !book.takeaway?.trim()
+}
+
 export function hasUserVoice(book) {
   return book.impact_score > 0 || !!book.takeaway?.trim()
 }

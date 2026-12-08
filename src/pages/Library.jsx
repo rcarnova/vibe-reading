@@ -4,7 +4,8 @@ import { LayoutGrid, List, Search, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import BookCard from '../components/BookCard'
 import BookListRow from '../components/BookListRow'
-import FilterBar, { isReadWithoutTakeaway } from '../components/FilterBar'
+import FilterBar from '../components/FilterBar'
+import { isReadWithoutTakeaway } from '../utils/formatReadBook'
 import { ClassifyButton } from '../components/ClassifyButton'
 
 // ─── persistence helpers ──────────────────────────────────────────────────────
