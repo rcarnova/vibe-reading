@@ -5,16 +5,21 @@ import VibeLogo from '../components/VibeLogo'
 import { supabase } from '../lib/supabase'
 import { useCoverImage } from '../hooks/useCoverImage'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
+import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 
 // ─── Recommendations API ──────────────────────────────────────────────────────
 
-async function getRecommendations(userInput, toReadBooks, agenda) {
+async function getRecommendations(userInput, toReadBooks, agenda, readBooks = []) {
   const bookList = toReadBooks
     .map((b) => `${b.owned === false ? '○' : '✓'} ${b.title} — ${b.author ?? ''}`)
     .join('\n')
 
   const agendaLine = agenda?.trim()
     ? `Questa settimana ha in agenda: ${agenda.trim()}\n\n`
+    : ''
+
+  const readLine = readBooks.length
+    ? `Libri già letti che gli hanno lasciato qualcosa (★ = rating, impatto da 1 a 5, tra apici il suo takeaway):\n${readBooks.map(formatReadBook).join('\n')}\n\n`
     : ''
 
   const agendaSuffix = agenda?.trim()
@@ -29,12 +34,12 @@ async function getRecommendations(userInput, toReadBooks, agenda) {
     body: JSON.stringify({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 800,
-      system: 'Sei un consulente di lettura personale. Rispondi sempre in italiano. Sii diretto e coinvolgente. Preferisci suggerire libri già posseduti dall\'utente (✓) rispetto a quelli in wishlist (○), a meno che non sia chiaramente più pertinente.',
+      system: 'Sei un consulente di lettura personale. Rispondi sempre in italiano. Sii diretto e coinvolgente. Preferisci suggerire libri già posseduti dall\'utente (✓) rispetto a quelli in wishlist (○), a meno che non sia chiaramente più pertinente. ' + USER_VOICE_INSTRUCTION,
       messages: [{
         role: 'user',
         content: `Il lettore è curioso di: '${userInput}'
 
-${agendaLine}Libri da leggere (✓ = posseduto, ○ = wishlist):
+${agendaLine}${readLine}Libri da leggere (✓ = posseduto, ○ = wishlist):
 ${bookList}
 
 Scegli esattamente 3 libri da questa lista che rispondono alla sua curiosità${agendaSuffix}. Per ognuno scrivi:
@@ -224,14 +229,14 @@ async function generateConnection(news, books, agenda) {
     body: JSON.stringify({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 600,
-      system: 'Sei un consulente culturale. Rispondi sempre in italiano.',
+      system: `Sei un consulente culturale. Rispondi sempre in italiano. ${USER_VOICE_INSTRUCTION}`,
       messages: [{
         role: 'user',
         content: `${agendaLine}Queste sono le notizie di oggi:
 ${news.map((n) => `- ${n.title}: ${n.description}`).join('\n')}
 
 Questi sono i libri nella biblioteca dell'utente (tutti gli stati):
-${books.map((b) => `- ${b.title} (${b.author ?? ''}) [${b.status}]`).join('\n')}
+${books.map((b) => `${b.status === 'read' ? formatReadBook(b) : `- ${b.title} (${b.author ?? ''})`} [${b.status}]`).join('\n')}
 
 Trova UN SOLO collegamento interessante tra una notizia attuale e un libro in biblioteca${agendaSuffix}. Scegli il collegamento più sorprendente e non ovvio.
 
@@ -712,7 +717,7 @@ export default function Home() {
       try {
         const [newsItems, { data: books }] = await Promise.all([
           fetchNews(),
-          supabase.from('books').select('id, title, author, status, isbn, cover_url, owned'),
+          supabase.from('books').select('id, title, author, status, isbn, cover_url, owned, rating, impact_score, takeaway'),
         ])
 
         if (!newsItems.length || !books?.length) return
@@ -899,7 +904,16 @@ export default function Home() {
         setAllToRead(toRead)
       }
 
-      const result = await getRecommendations(input.trim(), toRead, agenda)
+      // Read books carrying the user's own voice (takeaway / impact)
+      const { data: voiced } = await supabase
+        .from('books')
+        .select('title, author, rating, impact_score, takeaway')
+        .eq('status', 'read')
+        .or('takeaway.not.is.null,impact_score.not.is.null')
+        .order('impact_score', { ascending: false, nullsFirst: false })
+        .limit(60)
+
+      const result = await getRecommendations(input.trim(), toRead, agenda, voiced ?? [])
 
       const enriched = result.books.map((rec) => {
         const match = toRead.find(

@@ -19,8 +19,14 @@ const ratingOptions = [
   { value: '3', label: '3+ stelle' },
 ]
 
+// "Letti senza traccia": read books with no personal takeaway yet.
+export function isReadWithoutTakeaway(book) {
+  return book.status === 'read' && !book.takeaway?.trim()
+}
+
 export default function FilterBar({ books, filters, onChange }) {
   const genres = [...new Set(books.map((b) => b.genre))].filter(Boolean).sort()
+  const noTraceCount = books.filter(isReadWithoutTakeaway).length
 
   const selectClass = [
     'bg-transparent appearance-none cursor-pointer',
@@ -57,6 +63,7 @@ export default function FilterBar({ books, filters, onChange }) {
           {statusOptions.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
+          <option value="read-no-takeaway">Letti senza traccia ({noTraceCount})</option>
         </select>
         <ChevronIcon />
       </div>

@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react'
-import generateSynopsis from '../utils/generateSynopsis'
 import { supabase } from '../lib/supabase'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
 import { generateNobelUtetCover } from '../utils/generateNobelUtetCover'
 
-// Module-level cache. Stores { url, description, aiGenerated } once resolved.
+// Module-level cache. Stores { url, description } once resolved.
 const cache = new Map()
 
 // ─── Cover resolution ─────────────────────────────────────────────────────────
@@ -151,26 +150,9 @@ async function openLibraryDescription(isbn, title, author) {
   } catch { return null }
 }
 
-// ─── Refusal detection ─────────────────────────────────────────────────────────
-
-// The AI sometimes replies with an apology instead of a synopsis when it
-// doesn't recognize an obscure/regional title. Never persist or show that
-// as if it were real synopsis text.
-const REFUSAL_PATTERNS = [
-  'mi dispiace', 'mi scuso', 'non ho informazioni', 'non riesco a trovare',
-  'non riesco a fornire', 'non posso fornire', 'non dispongo di informazioni',
-  'devo chiarire', 'devo segnalare', 'devo fare una precisazione',
-  'non esiste un libro', 'non ho dati verificati',
-]
-
-function looksLikeRefusal(text) {
-  const lower = text.toLowerCase()
-  return REFUSAL_PATTERNS.some((p) => lower.includes(p))
-}
-
 // ─── Main resolver ────────────────────────────────────────────────────────────
 
-async function resolve(book, aiEnabled = true, forceRegenerate = false) {
+async function resolve(book, forceRegenerate = false) {
   const { isbn, title, author } = book
 
   // Nobel UTET collection entries aren't real catalogued books (their
@@ -178,7 +160,7 @@ async function resolve(book, aiEnabled = true, forceRegenerate = false) {
   // Library for them is pointless. Always use the dedicated collection
   // cover style instead of running the full resolution chain.
   if (book.tags?.includes('Nobel UTET')) {
-    return { url: generateNobelUtetCover(author, book.year), description: null, aiGenerated: false }
+    return { url: generateNobelUtetCover(author, book.year), description: null }
   }
 
   // ── Cover ──
@@ -206,57 +188,48 @@ async function resolve(book, aiEnabled = true, forceRegenerate = false) {
     }
   }
 
-  // ── Synopsis (already saved) ──
-  if (book.synopsis && !forceRegenerate) {
-    return { url, description: book.synopsis, aiGenerated: book.ai_synopsis === true }
+  // ── Synopsis ──
+  // Never AI-generated. Source chain: DB (only if not AI-written) →
+  // Google Books → Open Library → nothing. AI-written synopses already in
+  // the DB are treated as missing.
+  if (book.synopsis && book.ai_synopsis !== true && !forceRegenerate) {
+    return { url, description: book.synopsis }
   }
 
-  // ── Description chain ──
   let description = await googleDescription(isbn, title, author)
 
   if (!description) {
     description = await openLibraryDescription(isbn, title, author)
   }
 
-  // ── AI fallback + persist ──
-  let aiGenerated = false
-  if (!description && aiEnabled) {
-    try {
-      const aiText = await generateSynopsis(title, author, book.genre)
-      if (aiText && !looksLikeRefusal(aiText)) {
-        description = aiText
-        aiGenerated = true
-        supabase
-          .from('books')
-          .update({ synopsis: description, ai_synopsis: true })
-          .eq('id', book.id)
-          .then(({ error }) => {
-            if (error) console.error('Failed to save synopsis:', error.message)
-          })
-      }
-    } catch {
-      description = null
-    }
+  if (description) {
+    supabase
+      .from('books')
+      .update({ synopsis: description, ai_synopsis: false })
+      .eq('id', book.id)
+      .then(({ error }) => {
+        if (error) console.error('Failed to save synopsis:', error.message)
+      })
   }
 
-  return { url, description, aiGenerated }
+  return { url, description: description ?? null }
 }
 
 /**
- * Returns { loading, url, description, aiGenerated } where:
+ * Returns { loading, url, description } where:
  *   loading     – true while resolution is in flight
  *   url         – resolved cover image URL (never null — falls back to placeholder)
- *   description – synopsis text, or null if unavailable from all sources
- *   aiGenerated – true when description was produced by the AI fallback
+ *   description – synopsis text from the DB, Google Books or Open Library,
+ *                 or null if unavailable. Never AI-generated.
  */
-export function useCoverImage(book, aiEnabled = true) {
+export function useCoverImage(book) {
   const cacheKey = book.isbn || `${book.title}::${book.author}`
 
   const [state, setState] = useState(() => {
     if (cache.has(cacheKey)) {
       return { loading: false, ...cache.get(cacheKey) }
     }
-    return { loading: true, url: null, description: null, aiGenerated: false }
+    return { loading: true, url: null, description: null }
   })
 
   useEffect(() => {
@@ -264,7 +237,7 @@ export function useCoverImage(book, aiEnabled = true) {
 
     let cancelled = false
 
-    resolve(book, aiEnabled).then((result) => {
+    resolve(book).then((result) => {
       if (cancelled) return
       cache.set(cacheKey, result)
       setState({ loading: false, ...result })
@@ -275,7 +248,7 @@ export function useCoverImage(book, aiEnabled = true) {
 
   async function regenerate() {
     setState((s) => ({ ...s, loading: true }))
-    const result = await resolve(book, aiEnabled, true)
+    const result = await resolve(book, true)
     cache.set(cacheKey, result)
     setState({ loading: false, ...result })
   }

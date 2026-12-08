@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 
 // ─── Date formatting ──────────────────────────────────────────────────────────
 
@@ -17,11 +18,7 @@ function formatDate(iso) {
 // ─── API call ─────────────────────────────────────────────────────────────────
 
 async function generateProfile(readBooks) {
-  const stars = (r) => r > 0 ? '★'.repeat(r) : ''
-
-  const bookList = readBooks
-    .map((b) => `- ${b.title} — ${b.author}${b.rating > 0 ? ` (${stars(b.rating)})` : ''}`)
-    .join('\n')
+  const bookList = readBooks.map(formatReadBook).join('\n')
 
   const res = await fetch('/api/anthropic', {
     method: 'POST',
@@ -31,12 +28,12 @@ async function generateProfile(readBooks) {
     body: JSON.stringify({
       model: 'claude-sonnet-4-5',
       max_tokens: 1500,
-      system: 'Sei un critico letterario e analista culturale. Rispondi sempre in italiano.',
+      system: `Sei un critico letterario e analista culturale. Rispondi sempre in italiano. ${USER_VOICE_INSTRUCTION}`,
       messages: [{
         role: 'user',
         content: `Analizza il profilo di lettura di questa persona basandoti sui libri che ha letto e i relativi rating.
 
-Libri letti (con rating da 1 a 5):
+Libri letti (★ = rating da 1 a 5, impatto = quanto l'ha cambiato da 1 a 5, tra apici il suo takeaway personale):
 ${bookList || '(nessuno)'}
 
 Genera un'analisi approfondita che includa:
@@ -152,7 +149,7 @@ export default function ReaderProfile() {
     try {
       const { data: books, error: booksError } = await supabase
         .from('books')
-        .select('title, author, rating')
+        .select('title, author, rating, impact_score, takeaway')
         .eq('status', 'read')
 
       if (booksError) throw new Error(booksError.message)

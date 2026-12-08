@@ -7,6 +7,7 @@ import { useCoverImage } from '../hooks/useCoverImage'
 import { parseTitle } from '../utils/parseTitle'
 import { useAuth } from '../context/AuthContext'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
+import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 
 const statusBadge = {
   read:     'border-[#2D6A4F] text-[#2D6A4F]',
@@ -65,6 +66,167 @@ function StarPicker({ value, onChange }) {
   )
 }
 
+// ─── Takeaway / impact ────────────────────────────────────────────────────────
+
+const TAKEAWAY_MAX = 280
+const TAKEAWAY_PLACEHOLDER = "Una frase. Un'idea, un cambiamento, una domanda."
+
+function ImpactPicker({ value, onChange }) {
+  return (
+    <div className="flex gap-2">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          onClick={() => onChange(n === value ? 0 : n)}
+          aria-label={`Impatto ${n} su 5`}
+          className={[
+            'w-8 h-8 font-sans text-xs border transition-colors',
+            value >= n ? 'bg-ink text-paper border-ink' : 'bg-paper text-ink border-ink hover:bg-badge',
+          ].join(' ')}
+        >
+          {n}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function ImpactDots({ value }) {
+  if (!value) return null
+  return (
+    <span className="inline-flex items-center gap-1" aria-label={`Impatto ${value} su 5`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <span
+          key={n}
+          className="inline-block w-1.5 h-1.5"
+          style={{ background: n <= value ? '#FF6B2B' : '#D9D9D6', borderRadius: '50%' }}
+        />
+      ))}
+    </span>
+  )
+}
+
+function TakeawayFields({ takeaway, impact, onTakeaway, onImpact, textareaClass }) {
+  return (
+    <>
+      <div>
+        <label className="block font-display italic text-lg text-ink mb-2">
+          Cosa ti ha lasciato?
+        </label>
+        <textarea
+          value={takeaway}
+          onChange={(e) => onTakeaway(e.target.value.slice(0, TAKEAWAY_MAX))}
+          maxLength={TAKEAWAY_MAX}
+          rows={2}
+          placeholder={TAKEAWAY_PLACEHOLDER}
+          className={textareaClass}
+        />
+        <p className="font-sans text-[9px] tracking-[0.12em] text-muted text-right mt-1 tabular-nums">
+          {takeaway.length}/{TAKEAWAY_MAX}
+        </p>
+      </div>
+      <div>
+        <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-2">
+          Quanto ti ha cambiato?
+        </label>
+        <ImpactPicker value={impact} onChange={onImpact} />
+      </div>
+    </>
+  )
+}
+
+const takeawayTextareaClass = [
+  'w-full bg-transparent font-serif text-base text-ink placeholder:text-muted placeholder:italic',
+  'border-0 border-b-2 border-ink py-2 outline-none resize-none',
+  'focus:border-accent transition-colors duration-150',
+].join(' ')
+
+function TakeawayCard({ book, onSaved }) {
+  const [editing, setEditing] = useState(!book.takeaway)
+  const [takeaway, setTakeaway] = useState(book.takeaway ?? '')
+  const [impact, setImpact] = useState(book.impact_score ?? 0)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+
+  async function handleSave() {
+    if (!takeaway.trim()) return
+    setSaving(true)
+    setError(null)
+    const { error } = await supabase
+      .from('books')
+      .update({ takeaway: takeaway.trim(), impact_score: impact > 0 ? impact : null })
+      .eq('id', book.id)
+    setSaving(false)
+    if (error) {
+      setError('Errore durante il salvataggio. Riprova.')
+    } else {
+      setEditing(false)
+      onSaved()
+    }
+  }
+
+  if (!editing && book.takeaway) {
+    return (
+      <section className="mb-8">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted">
+            Cosa mi ha lasciato
+          </h2>
+          <button
+            onClick={() => setEditing(true)}
+            className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted hover:text-ink border-b border-transparent hover:border-ink transition-colors"
+          >
+            Modifica
+          </button>
+        </div>
+        <blockquote
+          className="font-display italic text-xl leading-relaxed text-ink pl-5"
+          style={{ borderLeft: '3px solid #FF6B2B' }}
+        >
+          &ldquo;{book.takeaway}&rdquo;
+        </blockquote>
+        {book.impact_score > 0 && (
+          <div className="flex items-center gap-3 mt-3 pl-5">
+            <span className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted">Impatto</span>
+            <ImpactDots value={book.impact_score} />
+          </div>
+        )}
+      </section>
+    )
+  }
+
+  return (
+    <section className="mb-8 border border-ink p-6 flex flex-col gap-5">
+      <TakeawayFields
+        takeaway={takeaway}
+        impact={impact}
+        onTakeaway={setTakeaway}
+        onImpact={setImpact}
+        textareaClass={takeawayTextareaClass}
+      />
+      {error && <p className="font-sans text-xs text-accent">{error}</p>}
+      <div className="flex items-center gap-4">
+        <button
+          onClick={handleSave}
+          disabled={saving || !takeaway.trim()}
+          className="font-sans text-xs uppercase tracking-[0.14em] px-5 py-2 bg-ink text-paper border border-ink hover:bg-accent hover:border-accent transition-colors disabled:opacity-40"
+        >
+          {saving ? 'Salvataggio…' : 'Salva'}
+        </button>
+        {book.takeaway && (
+          <button
+            onClick={() => { setTakeaway(book.takeaway); setImpact(book.impact_score ?? 0); setEditing(false) }}
+            className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted hover:text-ink transition-colors"
+          >
+            Annulla
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
 // ─── Edit modal ───────────────────────────────────────────────────────────────
 
 function EditModal({ book, onClose, onSaved, onDeleted }) {
@@ -80,6 +242,8 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
     notes:          book.notes ?? '',
     cover_url:      book.cover_url ?? '',
     owned:          book.owned !== false, // default true if null/undefined
+    takeaway:       book.takeaway ?? '',
+    impact_score:   book.impact_score ?? 0,
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
@@ -122,6 +286,10 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
         favorite_quote: form.favorite_quote.trim() || null,
         cover_url:      form.cover_url.trim() || null,
         owned:          form.owned,
+        ...(form.status === 'read' && {
+          takeaway:     form.takeaway.trim() || null,
+          impact_score: form.impact_score > 0 ? form.impact_score : null,
+        }),
       })
       .eq('id', book.id)
     setSaving(false)
@@ -271,6 +439,17 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
               </label>
               <StarPicker value={form.rating} onChange={(v) => set('rating', v)} />
             </div>
+          )}
+
+          {/* Takeaway + impact — only when read */}
+          {form.status === 'read' && (
+            <TakeawayFields
+              takeaway={form.takeaway}
+              impact={form.impact_score}
+              onTakeaway={(v) => set('takeaway', v)}
+              onImpact={(v) => set('impact_score', v)}
+              textareaClass={[inputClass, 'resize-none'].join(' ')}
+            />
           )}
 
           {/* Owned toggle */}
@@ -589,13 +768,30 @@ const REVIEW_LINKS = [
   },
 ]
 
+// Strips leading markdown headings (lines starting with #) and renders
+// **bold** as <strong>. Everything else is plain text.
+function renderCriticalContext(text) {
+  const lines = text.split('\n')
+  while (lines.length && (lines[0].trim() === '' || lines[0].trim().startsWith('#'))) {
+    lines.shift()
+  }
+  const cleaned = lines.join('\n').trim()
+  return cleaned.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4
+      ? <strong key={i}>{part.slice(2, -2)}</strong>
+      : part
+  )
+}
+
 function CriticalContext({ book, context, loading }) {
   return (
     <section className="mt-8">
       <hr className="border-rule mb-5" />
-      <h2 className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-4">
-        Contesto critico
-      </h2>
+      {(loading || context) && (
+        <h2 className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-4">
+          Contesto critico
+        </h2>
+      )}
 
       {/* AI text */}
       {loading ? (
@@ -607,8 +803,8 @@ function CriticalContext({ book, context, loading }) {
         </div>
       ) : context ? (
         <div className="mb-6">
-          <p className="font-serif text-[0.95rem] leading-relaxed" style={{ color: '#444' }}>
-            {context}
+          <p className="font-serif text-[0.95rem] leading-relaxed whitespace-pre-line" style={{ color: '#444' }}>
+            {renderCriticalContext(context)}
           </p>
           <span className="font-sans text-[10px] italic mt-2 inline-block" style={{ color: '#9B9B9B' }}>
             ✦ Generato da AI
@@ -651,8 +847,8 @@ function CriticalContext({ book, context, loading }) {
 
 // ─── Content — separate component so hooks are always called in stable order ──
 
-function BookDetailContent({ book, onEdit, nextStep, loadingNextStep, criticalContext, loadingCritical, similarBooks, loadingSimilar, onRegenerateSimilar, aiEnabled }) {
-  const { loading, url, description, aiGenerated, regenerate } = useCoverImage(book, aiEnabled)
+function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextStep, criticalContext, loadingCritical, similarBooks, loadingSimilar, onRegenerateSimilar, aiEnabled }) {
+  const { loading, url, description, regenerate } = useCoverImage(book)
   const { title, series, volume } = parseTitle(book.title)
   const { user } = useAuth()
 
@@ -722,7 +918,11 @@ function BookDetailContent({ book, onEdit, nextStep, loadingNextStep, criticalCo
           </div>
         </div>
 
-        {(loading || description || user) && (
+        {book.status === 'read' && user && (
+          <TakeawayCard key={`${book.id}:${book.takeaway ?? ''}`} book={book} onSaved={onBookUpdated} />
+        )}
+
+        {(loading || description) && (
           <section className="mb-8">
             <hr className="border-rule mb-5" />
             <div className="flex items-center justify-between mb-4">
@@ -746,17 +946,8 @@ function BookDetailContent({ book, onEdit, nextStep, loadingNextStep, criticalCo
                 <div className="h-3 bg-rule animate-pulse w-11/12" />
                 <div className="h-3 bg-rule animate-pulse w-8/12" />
               </div>
-            ) : description ? (
-              <div>
-                <p className="font-serif text-base leading-relaxed text-ink">{description}</p>
-                {aiGenerated && (
-                  <span className="font-sans text-[10px] italic text-muted mt-3 inline-block">
-                    ✦ Generata dall'AI
-                  </span>
-                )}
-              </div>
             ) : (
-              <p className="font-sans text-sm text-muted italic">Nessuna sinossi disponibile.</p>
+              <p className="font-serif text-base leading-relaxed text-ink">{description}</p>
             )}
           </section>
         )}
@@ -804,9 +995,9 @@ function BookDetailContent({ book, onEdit, nextStep, loadingNextStep, criticalCo
 // ─── Critical context fetch ───────────────────────────────────────────────────
 
 async function fetchCriticalContext(book) {
-  // Already in DB — return immediately
-  if (book.critical_context_generated && book.critical_context) {
-    return book.critical_context
+  // Already generated (possibly as "not available" → null) — never retry
+  if (book.critical_context_generated) {
+    return book.critical_context ?? null
   }
 
   const res = await fetch('/api/anthropic', {
@@ -824,7 +1015,9 @@ async function fetchCriticalContext(book) {
 Cosa ha detto la critica internazionale?
 Qual è il posto di questo libro nella storia letteraria o culturale?
 Sii specifico. Concludi sempre con una frase completa.
-Niente spoiler sulla trama.`,
+Niente spoiler sulla trama.
+
+Se non hai informazioni affidabili su questo libro specifico, rispondi solo con: NON_DISPONIBILE`,
       }],
     }),
   })
@@ -832,9 +1025,10 @@ Niente spoiler sulla trama.`,
   if (!res.ok) return null
 
   const data = await res.json()
-  const text = data.content[0].text.trim()
+  const raw = data.content[0].text.trim()
+  const text = raw.includes('NON_DISPONIBILE') ? null : raw
 
-  // Persist to DB
+  // Persist to DB (null = model had no reliable info; don't ask again)
   await supabase
     .from('books')
     .update({ critical_context: text, critical_context_generated: true })
@@ -943,13 +1137,15 @@ async function fetchNextStep(book) {
     body: JSON.stringify({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 300,
-      system: 'Sei un consulente di lettura personale. Rispondi sempre in italiano. Sii diretto e conciso.',
+      system: `Sei un consulente di lettura personale. Rispondi sempre in italiano. Sii diretto e conciso. ${USER_VOICE_INSTRUCTION}`,
       messages: [{
         role: 'user',
         content: `Ho appena finito di leggere '${book.title}' di ${book.author}.
 Genere: ${book.genre ?? 'non specificato'}.
 ${book.review ? 'La mia recensione: ' + book.review : ''}
 ${book.rating ? 'Rating: ' + book.rating + '/5' : ''}
+${book.impact_score ? 'Impatto su di me: ' + book.impact_score + '/5' : ''}
+${book.takeaway?.trim() ? 'Cosa mi ha lasciato: ' + book.takeaway.trim() : ''}
 
 Questi sono i libri che ho da leggere:
 ${bookList}
@@ -1022,9 +1218,10 @@ export default function BookDetail() {
   // Trigger critical context once book loads
   useEffect(() => {
     if (!book) return
-    // If already in book data, use it directly without showing loading
-    if (book.critical_context_generated && book.critical_context) {
-      setCriticalContext(book.critical_context)
+    // If already generated, use it directly without showing loading
+    // (null means the model reported NON_DISPONIBILE — keep it hidden)
+    if (book.critical_context_generated) {
+      setCriticalContext(book.critical_context ?? null)
       return
     }
     if (!aiEnabled) return
@@ -1108,6 +1305,7 @@ export default function BookDetail() {
           <BookDetailContent
             book={book}
             onEdit={() => setIsEditing(true)}
+            onBookUpdated={fetchBook}
             nextStep={nextStep}
             loadingNextStep={loadingNextStep}
             criticalContext={criticalContext}
