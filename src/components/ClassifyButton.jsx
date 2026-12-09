@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../lib/fetchAllRows'
 
 const GENRES = [
   'Narrativa italiana', 'Narrativa straniera', 'Saggistica',
@@ -17,10 +18,10 @@ export function ClassifyButton() {
   const classify = async () => {
     setStatus('running')
 
-    const { data: books } = await supabase
+    const { data: books } = await fetchAllRows(() => supabase
       .from('books')
       .select('id, title, author, genre')
-      .is('genre', null)
+      .is('genre', null))
 
     if (!books?.length) {
       setStatus('done')

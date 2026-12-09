@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Copy, ExternalLink, Sparkles } from 'lucide-react'
 import VibeLogo from '../components/VibeLogo'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../lib/fetchAllRows'
 import { useCoverImage } from '../hooks/useCoverImage'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
 import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
@@ -717,7 +718,7 @@ export default function Home() {
       try {
         const [newsItems, { data: books }] = await Promise.all([
           fetchNews(),
-          supabase.from('books').select('id, title, author, status, isbn, cover_url, owned, rating, impact_score, takeaway'),
+          fetchAllRows(() => supabase.from('books').select('id, title, author, status, isbn, cover_url, owned, rating, impact_score, takeaway')),
         ])
 
         if (!newsItems.length || !books?.length) return
@@ -798,7 +799,7 @@ export default function Home() {
       try {
         const [events, { data: books }] = await Promise.all([
           fetchOnThisDayEvents(),
-          supabase.from('books').select('id, title, author, genre, cover_url'),
+          fetchAllRows(() => supabase.from('books').select('id, title, author, genre, cover_url')),
         ])
         if (!events.length || !books?.length) return
         const result = await fetchAlmanacConnection(events, books)
@@ -824,7 +825,7 @@ export default function Home() {
     try {
       const [events, { data: books }] = await Promise.all([
         fetchOnThisDayEvents(),
-        supabase.from('books').select('id, title, author, genre, cover_url'),
+        fetchAllRows(() => supabase.from('books').select('id, title, author, genre, cover_url')),
       ])
       const result = events.length && books?.length ? await fetchAlmanacConnection(events, books) : null
       sessionStorage.setItem('almanacco', JSON.stringify(result))
@@ -895,10 +896,10 @@ export default function Home() {
     try {
       let toRead = allToRead
       if (!toRead) {
-        const { data, error: dbErr } = await supabase
+        const { data, error: dbErr } = await fetchAllRows(() => supabase
           .from('books')
           .select('*')
-          .eq('status', 'to-read')
+          .eq('status', 'to-read'))
         if (dbErr) throw new Error(dbErr.message)
         toRead = data ?? []
         setAllToRead(toRead)
