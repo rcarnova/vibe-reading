@@ -242,6 +242,7 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
     notes:          book.notes ?? '',
     cover_url:      book.cover_url ?? '',
     owned:          book.owned !== false, // default true if null/undefined
+    format:         book.format ?? 'cartaceo',
     takeaway:       book.takeaway ?? '',
     impact_score:   book.impact_score ?? 0,
   })
@@ -286,6 +287,7 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
         favorite_quote: form.favorite_quote.trim() || null,
         cover_url:      form.cover_url.trim() || null,
         owned:          form.owned,
+        format:         form.format,
         ...(form.status === 'read' && {
           takeaway:     form.takeaway.trim() || null,
           impact_score: form.impact_score > 0 ? form.impact_score : null,
@@ -466,6 +468,26 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
                   className={[
                     'font-sans text-xs tracking-wide px-3 py-1.5 border transition-colors',
                     form.owned === o.value ? 'bg-ink text-paper border-ink' : 'bg-paper text-ink border-ink hover:bg-badge',
+                  ].join(' ')}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Format toggle */}
+          <div>
+            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-2">Formato</label>
+            <div className="flex gap-2">
+              {[{ value: 'cartaceo', label: 'Cartaceo' }, { value: 'ebook', label: 'Ebook' }].map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => set('format', o.value)}
+                  className={[
+                    'font-sans text-xs tracking-wide px-3 py-1.5 border transition-colors',
+                    form.format === o.value ? 'bg-ink text-paper border-ink' : 'bg-paper text-ink border-ink hover:bg-badge',
                   ].join(' ')}
                 >
                   {o.label}
@@ -918,6 +940,10 @@ function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextS
           <div>
             <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">ISBN</dt>
             <dd className="font-sans text-sm text-ink tabular-nums">{book.isbn || '—'}</dd>
+          </div>
+          <div>
+            <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Formato</dt>
+            <dd className="font-sans text-sm text-ink">{book.format === 'ebook' ? 'Ebook' : 'Cartaceo'}</dd>
           </div>
         </div>
 

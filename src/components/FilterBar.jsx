@@ -14,6 +14,12 @@ const ownershipOptions = [
   { value: 'wishlist', label: 'Wishlist' },
 ]
 
+const formatOptions = [
+  { value: '', label: 'Tutti i formati' },
+  { value: 'cartaceo', label: 'Cartacei' },
+  { value: 'ebook', label: 'Ebook' },
+]
+
 const ratingOptions = [
   { value: '', label: 'Qualsiasi voto' },
   { value: '5', label: '5 stelle' },
@@ -91,9 +97,22 @@ export default function FilterBar({ books, filters, onChange }) {
         <ChevronIcon />
       </div>
 
-      {(filters.genre || filters.status || filters.rating || filters.ownership) && (
+      <div className="relative">
+        <select
+          value={filters.format}
+          onChange={(e) => onChange({ ...filters, format: e.target.value })}
+          className={selectClass}
+        >
+          {formatOptions.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+        <ChevronIcon />
+      </div>
+
+      {(filters.genre || filters.status || filters.rating || filters.ownership || filters.format) && (
         <button
-          onClick={() => onChange({ genre: '', status: '', rating: '', ownership: '' })}
+          onClick={() => onChange({ genre: '', status: '', rating: '', ownership: '', format: '' })}
           className="font-sans text-xs uppercase tracking-[0.12em] text-muted hover:text-accent transition-colors pb-1 border-b border-transparent hover:border-accent"
         >
           Cancella filtri
