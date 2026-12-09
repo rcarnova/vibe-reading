@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useState, useEffect, useRef } from 'react'
+import { useSearchParams, useNavigationType } from 'react-router-dom'
 import { LayoutGrid, List, Search, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { fetchAllRows } from '../lib/fetchAllRows'
@@ -101,15 +101,15 @@ function pageRange(current, total) {
   return pages
 }
 
+const FILTER_KEYS = ['genre', 'status', 'rating', 'ownership', 'format']
+
 // ─── component ────────────────────────────────────────────────────────────────
 
 export default function Library() {
   const [allBooks, setAllBooks] = useState([])
   const [loadingBooks, setLoadingBooks] = useState(true)
-  const [filters, setFilters] = useState({ genre: '', status: '', rating: '', ownership: '', format: '' })
-  const [searchType, setSearchType] = useState('all') // 'all' | 'title' | 'author' | 'genre'
   const [view, setView] = useViewMode()
-  const [sortField, sortDir, setSort] = useSort()
+  const [sortField, sortDir, setSortRaw] = useSort()
   const { user } = useAuth()
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
@@ -151,16 +151,37 @@ export default function Library() {
     return null
   }
 
-  // Both ?q= and ?page= live in the URL
+  // Search (?q=, ?in=), filters and page all live in the URL, so going back
+  // from a book restores exactly the list the user was looking at.
   const [searchParams, setSearchParams] = useSearchParams()
   const query       = searchParams.get('q')    || ''
+  const searchType  = searchParams.get('in')   || 'all' // 'all' | 'title' | 'author' | 'genre'
   const currentPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10))
+  const filters = Object.fromEntries(FILTER_KEYS.map((k) => [k, searchParams.get(k) || '']))
+
+  // Applies changes to the URL params (empty value = remove) and goes back
+  // to page 1, since the result list changed.
+  function updateParams(changes) {
+    const params = new URLSearchParams(searchParams)
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) params.set(key, value)
+      else params.delete(key)
+    }
+    params.delete('page')
+    setSearchParams(params, { replace: true })
+  }
 
   function setQuery(value) {
-    const params = new URLSearchParams(searchParams)
-    if (value) { params.set('q', value) } else { params.delete('q') }
-    params.delete('page') // reset to page 1 on new search
-    setSearchParams(params, { replace: true })
+    updateParams({ q: value })
+  }
+
+  function setFilters(next) {
+    updateParams(Object.fromEntries(FILTER_KEYS.map((k) => [k, next[k] || ''])))
+  }
+
+  function setSort(field) {
+    setSortRaw(field)
+    updateParams({})
   }
 
   function setPage(n) {
@@ -171,21 +192,18 @@ export default function Library() {
   }
 
   function handleSearchTypeChange(type) {
-    setSearchType(type)
-    const params = new URLSearchParams(searchParams)
-    params.delete('page')
-    setSearchParams(params, { replace: true })
+    updateParams({ in: type === 'all' ? '' : type })
   }
 
-  // Reset to page 1 when filters or sort change
+  // Remember the scroll position, and restore it when the user comes back
+  // with the browser's back button (once the books have loaded).
+  const navigationType = useNavigationType()
+  const restoredScroll = useRef(false)
   useEffect(() => {
-    const params = new URLSearchParams(searchParams)
-    if (params.has('page')) {
-      params.delete('page')
-      setSearchParams(params, { replace: true })
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, sortField, sortDir, searchType])
+    function save() { sessionStorage.setItem('library-scroll', String(window.scrollY)) }
+    window.addEventListener('scroll', save, { passive: true })
+    return () => window.removeEventListener('scroll', save)
+  }, [])
 
   useEffect(() => {
     async function fetchBooks() {
@@ -203,6 +221,15 @@ export default function Library() {
     }
     fetchBooks()
   }, [])
+
+  useEffect(() => {
+    if (loadingBooks || restoredScroll.current) return
+    restoredScroll.current = true
+    const saved = parseInt(sessionStorage.getItem('library-scroll') || '', 10)
+    if (navigationType === 'POP' && saved > 0) {
+      requestAnimationFrame(() => window.scrollTo(0, saved))
+    }
+  }, [loadingBooks, navigationType])
 
   // Pipeline: search → filter → sort
   const q = query.trim().toLowerCase()
