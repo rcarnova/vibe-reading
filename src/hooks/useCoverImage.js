@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react'
-import generateSynopsis from '../utils/generateSynopsis'
 import { supabase } from '../lib/supabase'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
 import { generateNobelUtetCover } from '../utils/generateNobelUtetCover'
 
-// Module-level cache. Stores { url, description, aiGenerated } once resolved.
-const cache = new Map()
+// Module-level caches. coverCache holds { url } (cards, Home);
+// fullCache holds { url, description } once the detail page resolved both.
+// Kept apart so a card never hands the detail page a result that skipped
+// the synopsis lookup.
+const coverCache = new Map()
+const fullCache = new Map()
 
 // ─── Cover resolution ─────────────────────────────────────────────────────────
 
@@ -151,26 +154,9 @@ async function openLibraryDescription(isbn, title, author) {
   } catch { return null }
 }
 
-// ─── Refusal detection ─────────────────────────────────────────────────────────
-
-// The AI sometimes replies with an apology instead of a synopsis when it
-// doesn't recognize an obscure/regional title. Never persist or show that
-// as if it were real synopsis text.
-const REFUSAL_PATTERNS = [
-  'mi dispiace', 'mi scuso', 'non ho informazioni', 'non riesco a trovare',
-  'non riesco a fornire', 'non posso fornire', 'non dispongo di informazioni',
-  'devo chiarire', 'devo segnalare', 'devo fare una precisazione',
-  'non esiste un libro', 'non ho dati verificati',
-]
-
-function looksLikeRefusal(text) {
-  const lower = text.toLowerCase()
-  return REFUSAL_PATTERNS.some((p) => lower.includes(p))
-}
-
 // ─── Main resolver ────────────────────────────────────────────────────────────
 
-async function resolve(book, aiEnabled = true, forceRegenerate = false) {
+async function resolve(book, { fetchDescription = false, forceRegenerate = false } = {}) {
   const { isbn, title, author } = book
 
   // Nobel UTET collection entries aren't real catalogued books (their
@@ -178,7 +164,7 @@ async function resolve(book, aiEnabled = true, forceRegenerate = false) {
   // Library for them is pointless. Always use the dedicated collection
   // cover style instead of running the full resolution chain.
   if (book.tags?.includes('Nobel UTET')) {
-    return { url: generateNobelUtetCover(author, book.year), description: null, aiGenerated: false }
+    return { url: generateNobelUtetCover(author, book.year), description: null }
   }
 
   // ── Cover ──
@@ -206,79 +192,99 @@ async function resolve(book, aiEnabled = true, forceRegenerate = false) {
     }
   }
 
-  // ── Synopsis (already saved) ──
-  if (book.synopsis && !forceRegenerate) {
-    return { url, description: book.synopsis, aiGenerated: book.ai_synopsis === true }
+  // ── Synopsis ──
+  // Never AI-generated. AI-written synopses in the DB are treated as missing.
+  const dbSynopsis = storedSynopsis(book)
+
+  // Cards and Home never look anything up.
+  if (!fetchDescription) {
+    return { url, description: dbSynopsis }
   }
 
-  // ── Description chain ──
+  // Lookup runs at most once per book: synopsis_checked_at marks it done.
+  if (!forceRegenerate && (book.synopsis_checked_at || dbSynopsis)) {
+    return { url, description: dbSynopsis }
+  }
+
+  // Google Books → Open Library → nothing.
   let description = await googleDescription(isbn, title, author)
 
   if (!description) {
     description = await openLibraryDescription(isbn, title, author)
   }
 
-  // ── AI fallback + persist ──
-  let aiGenerated = false
-  if (!description && aiEnabled) {
-    try {
-      const aiText = await generateSynopsis(title, author, book.genre)
-      if (aiText && !looksLikeRefusal(aiText)) {
-        description = aiText
-        aiGenerated = true
-        supabase
-          .from('books')
-          .update({ synopsis: description, ai_synopsis: true })
-          .eq('id', book.id)
-          .then(({ error }) => {
-            if (error) console.error('Failed to save synopsis:', error.message)
-          })
-      }
-    } catch {
-      description = null
-    }
-  }
+  // Always persist the outcome, so the lookup is never repeated. When
+  // nothing is found, any old AI text stays in the DB but stays hidden
+  // because ai_synopsis is still true.
+  const checkedAt = new Date().toISOString()
+  const update = description
+    ? { synopsis: description, ai_synopsis: false, synopsis_checked_at: checkedAt }
+    : { synopsis_checked_at: checkedAt }
 
-  return { url, description, aiGenerated }
+  supabase
+    .from('books')
+    .update(update)
+    .eq('id', book.id)
+    .then(({ error }) => {
+      if (error) console.error('Failed to save synopsis lookup:', error.message)
+    })
+
+  return { url, description: description ?? (forceRegenerate ? null : dbSynopsis) }
+}
+
+// The DB synopsis, or null when it's missing or was written by AI.
+function storedSynopsis(book) {
+  return book.synopsis && book.ai_synopsis !== true ? book.synopsis : null
 }
 
 /**
- * Returns { loading, url, description, aiGenerated } where:
+ * useCoverImage(book, { fetchDescription })
+ *
+ * Returns { loading, url, description, regenerate } where:
  *   loading     – true while resolution is in flight
  *   url         – resolved cover image URL (never null — falls back to placeholder)
- *   description – synopsis text, or null if unavailable from all sources
- *   aiGenerated – true when description was produced by the AI fallback
+ *   description – synopsis text, or null. Never AI-generated.
+ *
+ * fetchDescription (default false): when false, only the DB synopsis is
+ * used (if not AI-written) and no external lookup happens — use this for
+ * cards and lists. Only the detail page passes true, and only for a
+ * signed-in user (the outcome must be saved); the Google Books /
+ * Open Library lookup then runs at most once per book.
  */
-export function useCoverImage(book, aiEnabled = true) {
+export function useCoverImage(book, { fetchDescription = false } = {}) {
   const cacheKey = book.isbn || `${book.title}::${book.author}`
+  const cache = fetchDescription ? fullCache : coverCache
 
   const [state, setState] = useState(() => {
-    if (cache.has(cacheKey)) {
-      return { loading: false, ...cache.get(cacheKey) }
-    }
-    return { loading: true, url: null, description: null, aiGenerated: false }
+    const hit = cache.get(cacheKey) ?? (fetchDescription ? null : fullCache.get(cacheKey))
+    if (hit) return { loading: false, url: hit.url, description: hit.description ?? null }
+    return { loading: true, url: null, description: null }
   })
 
   useEffect(() => {
-    if (cache.has(cacheKey)) return
+    if (cache.has(cacheKey) || (!fetchDescription && fullCache.has(cacheKey))) return
 
     let cancelled = false
 
-    resolve(book, aiEnabled).then((result) => {
+    resolve(book, { fetchDescription }).then((result) => {
       if (cancelled) return
       cache.set(cacheKey, result)
       setState({ loading: false, ...result })
     })
 
     return () => { cancelled = true }
-  }, [cacheKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cacheKey, fetchDescription]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function regenerate() {
     setState((s) => ({ ...s, loading: true }))
-    const result = await resolve(book, aiEnabled, true)
-    cache.set(cacheKey, result)
+    const result = await resolve(book, { fetchDescription: true, forceRegenerate: true })
+    fullCache.set(cacheKey, result)
     setState({ loading: false, ...result })
   }
 
-  return { ...state, regenerate }
+  // Cards always read the synopsis from the book row itself, never from a
+  // cached lookup, so a hidden AI synopsis can't leak through the cache.
+  const description = fetchDescription ? state.description : storedSynopsis(book)
+
+  return { ...state, description, regenerate }
 }

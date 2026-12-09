@@ -44,7 +44,7 @@ function BookCover({ book, loading, url }) {
 }
 
 export default function BookCard({ book }) {
-  const { loading, url, description, aiGenerated } = useCoverImage(book)
+  const { loading, url, description } = useCoverImage(book, { fetchDescription: false })
   const { title, series, volume } = parseTitle(book.title)
 
   const synopsis = description
@@ -90,16 +90,9 @@ export default function BookCard({ book }) {
             <div className="h-2 bg-rule animate-pulse w-4/6" />
           </div>
         ) : synopsis ? (
-          <div>
-            <p className="font-serif text-[0.78rem] leading-relaxed text-muted line-clamp-3">
-              {synopsis}
-            </p>
-            {aiGenerated && (
-              <span className="font-sans text-[9px] italic text-muted mt-1 inline-block">
-                ✦ Generata dall'AI
-              </span>
-            )}
-          </div>
+          <p className="font-serif text-[0.78rem] leading-relaxed text-muted line-clamp-3">
+            {synopsis}
+          </p>
         ) : null}
 
         {book.rating > 0 && (

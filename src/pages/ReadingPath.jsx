@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 import { useAuth } from '../context/AuthContext'
 
 const CONTEXTS = [
@@ -20,11 +21,7 @@ async function generateReadingPath(selectedContexts, freeText, allBooks) {
   const readBooks = allBooks.filter((b) => b.status === 'read')
   const toReadBooks = allBooks.filter((b) => b.status === 'to-read' || b.status === 'reading')
 
-  const stars = (r) => r > 0 ? '★'.repeat(r) : ''
-
-  const readList = readBooks
-    .map((b) => `- ${b.title} — ${b.author}${b.rating > 0 ? ` (${stars(b.rating)})` : ''}`)
-    .join('\n')
+  const readList = readBooks.map(formatReadBook).join('\n')
 
   const toReadList = toReadBooks
     .map((b) => `- ${b.title} — ${b.author}`)
@@ -33,7 +30,7 @@ async function generateReadingPath(selectedContexts, freeText, allBooks) {
   const userPrompt = `Il lettore ha i seguenti obiettivi di crescita: ${selectedContexts.join(', ')}.
 Contesto aggiuntivo: ${freeText.trim() || 'nessuno'}.
 
-Libri già letti (con rating):
+Libri già letti (★ = rating, impatto = quanto lo ha cambiato da 1 a 5, tra apici il suo takeaway personale):
 ${readList || '(nessuno)'}
 
 Libri da leggere in libreria:
@@ -55,7 +52,7 @@ Formatta la risposta in modo chiaro con sezioni separate. NON includere un'anali
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 2000,
       system:
-        'You are a personal reading advisor. You have access to a user\'s reading history and their unread books. Based on their growth goals, recommend a personalized reading path. Always respond in Italian. Be direct, insightful, and make connections between books the user has already read and what they should read next.',
+        'You are a personal reading advisor. You have access to a user\'s reading history and their unread books. Based on their growth goals, recommend a personalized reading path. Always respond in Italian. Be direct, insightful, and make connections between books the user has already read and what they should read next. ' + USER_VOICE_INSTRUCTION,
       messages: [{ role: 'user', content: userPrompt }],
     }),
   })

@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import BookCard from '../components/BookCard'
 import BookListRow from '../components/BookListRow'
 import FilterBar from '../components/FilterBar'
+import { isReadWithoutTakeaway } from '../utils/formatReadBook'
 import { ClassifyButton } from '../components/ClassifyButton'
 
 // ─── persistence helpers ──────────────────────────────────────────────────────
@@ -190,7 +191,9 @@ export default function Library() {
 
   const filtered = searched.filter((b) => {
     if (filters.genre && b.genre !== filters.genre) return false
-    if (filters.status && b.status !== filters.status) return false
+    if (filters.status === 'read-no-takeaway') {
+      if (!isReadWithoutTakeaway(b)) return false
+    } else if (filters.status && b.status !== filters.status) return false
     if (filters.rating && b.rating < Number(filters.rating)) return false
     if (filters.ownership === 'owned' && b.owned !== true) return false
     if (filters.ownership === 'wishlist' && !(b.owned === false && b.status === 'to-read')) return false

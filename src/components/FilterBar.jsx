@@ -1,3 +1,5 @@
+import { isReadWithoutTakeaway } from '../utils/formatReadBook'
+
 const statusOptions = [
   { value: '', label: 'Tutti gli stati' },
   { value: 'read', label: 'Letto' },
@@ -21,6 +23,7 @@ const ratingOptions = [
 
 export default function FilterBar({ books, filters, onChange }) {
   const genres = [...new Set(books.map((b) => b.genre))].filter(Boolean).sort()
+  const noTraceCount = books.filter(isReadWithoutTakeaway).length
 
   const selectClass = [
     'bg-transparent appearance-none cursor-pointer',
@@ -57,6 +60,7 @@ export default function FilterBar({ books, filters, onChange }) {
           {statusOptions.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
+          <option value="read-no-takeaway">Letti senza traccia ({noTraceCount})</option>
         </select>
         <ChevronIcon />
       </div>
