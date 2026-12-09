@@ -247,7 +247,8 @@ function storedSynopsis(book) {
  *
  * fetchDescription (default false): when false, only the DB synopsis is
  * used (if not AI-written) and no external lookup happens — use this for
- * cards and lists. Only the detail page passes true; the Google Books /
+ * cards and lists. Only the detail page passes true, and only for a
+ * signed-in user (the outcome must be saved); the Google Books /
  * Open Library lookup then runs at most once per book.
  */
 export function useCoverImage(book, { fetchDescription = false } = {}) {

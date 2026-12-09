@@ -848,9 +848,12 @@ function CriticalContext({ book, context, loading }) {
 // ─── Content — separate component so hooks are always called in stable order ──
 
 function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextStep, criticalContext, loadingCritical, similarBooks, loadingSimilar, onRegenerateSimilar }) {
-  const { loading, url, description, regenerate } = useCoverImage(book, { fetchDescription: true })
-  const { title, series, volume } = parseTitle(book.title)
   const { user } = useAuth()
+  // Only signed-in users may write to books (RLS), so only they run the
+  // external synopsis lookup: for visitors the outcome could not be saved
+  // and the lookup would repeat on every visit.
+  const { loading, url, description, regenerate } = useCoverImage(book, { fetchDescription: Boolean(user) })
+  const { title, series, volume } = parseTitle(book.title)
 
   async function handleRegenerateSynopsis() {
     await supabase.from('books').update({ synopsis: null, ai_synopsis: false }).eq('id', book.id)
