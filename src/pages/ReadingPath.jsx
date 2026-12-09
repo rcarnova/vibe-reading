@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../lib/fetchAllRows'
 import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 import { useAuth } from '../context/AuthContext'
 
@@ -277,7 +278,7 @@ export default function ReadingPath() {
 
   useEffect(() => {
     async function fetchBooks() {
-      const { data, error } = await supabase.from('books').select('*')
+      const { data, error } = await fetchAllRows(() => supabase.from('books').select('*'))
       if (!error) setAllBooks(data ?? [])
       setLoadingBooks(false)
     }

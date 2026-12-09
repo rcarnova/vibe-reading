@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../lib/fetchAllRows'
 import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 
 // ─── Date formatting ──────────────────────────────────────────────────────────
@@ -147,10 +148,10 @@ export default function ReaderProfile() {
     setError(null)
 
     try {
-      const { data: books, error: booksError } = await supabase
+      const { data: books, error: booksError } = await fetchAllRows(() => supabase
         .from('books')
         .select('title, author, rating, impact_score, takeaway')
-        .eq('status', 'read')
+        .eq('status', 'read'))
 
       if (booksError) throw new Error(booksError.message)
 

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../lib/fetchAllRows'
 
 // ─── CSV parser (RFC 4180) ────────────────────────────────────────────────────
 
@@ -250,7 +251,7 @@ export default function Import() {
     const titleMap = new Map() // normalized title → { id, title, author }
 
     if (skipDupes || overwrite) {
-      const { data } = await supabase.from('books').select('id, isbn, title, author')
+      const { data } = await fetchAllRows(() => supabase.from('books').select('id, isbn, title, author'))
       for (const b of (data ?? [])) {
         if (b.isbn) isbnMap.set(b.isbn, b)
         if (b.title) titleMap.set(b.title.trim().toLowerCase(), b)

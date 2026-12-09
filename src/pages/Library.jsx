@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { LayoutGrid, List, Search, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../lib/fetchAllRows'
 import BookCard from '../components/BookCard'
 import BookListRow from '../components/BookListRow'
 import FilterBar from '../components/FilterBar'
@@ -147,9 +148,7 @@ export default function Library() {
   useEffect(() => {
     async function fetchBooks() {
       setLoadingBooks(true)
-      const { data, error } = await supabase
-        .from('books')
-        .select('*')
+      const { data, error } = await fetchAllRows(() => supabase.from('books').select('*'))
       if (error) {
         console.error('Failed to fetch books:', error.message)
         setAllBooks([])
