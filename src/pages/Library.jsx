@@ -8,6 +8,8 @@ import BookListRow from '../components/BookListRow'
 import FilterBar from '../components/FilterBar'
 import { isReadWithoutTakeaway } from '../utils/formatReadBook'
 import { ClassifyButton } from '../components/ClassifyButton'
+import { SelectableItem, SelectionBar } from '../components/BulkSelect'
+import { useAuth } from '../context/AuthContext'
 
 // ─── persistence helpers ──────────────────────────────────────────────────────
 
@@ -108,6 +110,46 @@ export default function Library() {
   const [searchType, setSearchType] = useState('all') // 'all' | 'title' | 'author' | 'genre'
   const [view, setView] = useViewMode()
   const [sortField, sortDir, setSort] = useSort()
+  const { user } = useAuth()
+  const [selecting, setSelecting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+
+  function toggleSelected(id) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function exitSelection() {
+    setSelecting(false)
+    setSelectedIds(new Set())
+  }
+
+  // Deletes the selected books in chunks (keeps the request URL short) and
+  // drops them from the list. Returns an error message, or null on success.
+  async function deleteSelected() {
+    const ids = [...selectedIds]
+    const deleted = new Set()
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await supabase
+        .from('books')
+        .delete()
+        .in('id', ids.slice(i, i + 100))
+        .select('id')
+      for (const row of data ?? []) deleted.add(row.id)
+      if (error) break
+    }
+    setAllBooks((prev) => prev.filter((b) => !deleted.has(b.id)))
+    setSelectedIds((prev) => new Set([...prev].filter((id) => !deleted.has(id))))
+    if (deleted.size < ids.length) {
+      return `Eliminati ${deleted.size} su ${ids.length}. Riprova per gli altri.`
+    }
+    exitSelection()
+    return null
+  }
 
   // Both ?q= and ?page= live in the URL
   const [searchParams, setSearchParams] = useSearchParams()
@@ -325,6 +367,18 @@ export default function Library() {
             </button>
           </div>
 
+          {/* Bulk selection toggle (signed-in only) */}
+          {user && (
+            <button
+              onClick={() => (selecting ? exitSelection() : setSelecting(true))}
+              className={`font-sans text-xs uppercase tracking-[0.12em] pb-1 border-b transition-colors ${
+                selecting ? 'text-accent border-accent' : 'text-ink border-ink hover:text-accent hover:border-accent'
+              }`}
+            >
+              {selecting ? 'Fine selezione' : 'Seleziona'}
+            </button>
+          )}
+
           {/* View toggle */}
           <div className="flex items-center gap-1 pb-1">
             <button onClick={() => setView('grid')} aria-label="Vista griglia" className="p-1 transition-colors">
@@ -356,13 +410,28 @@ export default function Library() {
       ) : view === 'grid' ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-12">
           {paginated.map((book) => (
-            <BookCard key={book.id} book={book} />
+            <SelectableItem
+              key={book.id}
+              selecting={selecting}
+              selected={selectedIds.has(book.id)}
+              onToggle={() => toggleSelected(book.id)}
+            >
+              <BookCard book={book} />
+            </SelectableItem>
           ))}
         </div>
       ) : (
         <div className="border-t border-rule">
           {paginated.map((book) => (
-            <BookListRow key={book.id} book={book} />
+            <SelectableItem
+              key={book.id}
+              variant="list"
+              selecting={selecting}
+              selected={selectedIds.has(book.id)}
+              onToggle={() => toggleSelected(book.id)}
+            >
+              <BookListRow book={book} />
+            </SelectableItem>
           ))}
         </div>
       )}
@@ -412,6 +481,17 @@ export default function Library() {
       )}
 
       <ClassifyButton />
+
+      {selecting && user && (
+        <SelectionBar
+          count={selectedIds.size}
+          visibleCount={sorted.length}
+          onSelectVisible={() => setSelectedIds((prev) => new Set([...prev, ...sorted.map((b) => b.id)]))}
+          onClear={() => setSelectedIds(new Set())}
+          onDelete={deleteSelected}
+          onDone={exitSelection}
+        />
+      )}
     </main>
   )
 }
