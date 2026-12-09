@@ -103,7 +103,7 @@ function pageRange(current, total) {
 export default function Library() {
   const [allBooks, setAllBooks] = useState([])
   const [loadingBooks, setLoadingBooks] = useState(true)
-  const [filters, setFilters] = useState({ genre: '', status: '', rating: '', ownership: '' })
+  const [filters, setFilters] = useState({ genre: '', status: '', rating: '', ownership: '', format: '' })
   const [searchType, setSearchType] = useState('all') // 'all' | 'title' | 'author' | 'genre'
   const [view, setView] = useViewMode()
   const [sortField, sortDir, setSort] = useSort()
@@ -197,6 +197,7 @@ export default function Library() {
     if (filters.rating && b.rating < Number(filters.rating)) return false
     if (filters.ownership === 'owned' && b.owned !== true) return false
     if (filters.ownership === 'wishlist' && !(b.owned === false && b.status === 'to-read')) return false
+    if (filters.format && (b.format ?? 'cartaceo') !== filters.format) return false
     return true
   })
 
@@ -207,7 +208,7 @@ export default function Library() {
   const safePage     = Math.min(currentPage, totalPages)
   const paginated    = sorted.slice((safePage - 1) * BOOKS_PER_PAGE, safePage * BOOKS_PER_PAGE)
 
-  const isFiltered = q || filters.genre || filters.status || filters.rating || filters.ownership
+  const isFiltered = q || filters.genre || filters.status || filters.rating || filters.ownership || filters.format
 
   const selectClass = [
     'bg-transparent appearance-none cursor-pointer',

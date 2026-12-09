@@ -380,7 +380,7 @@ function SearchResult({ book, onSelect }) {
 
 const EMPTY_FORM = {
   title: '', author: '', year: '', genre: '', status: 'to-read', rating: 0,
-  notes: '', cover: '', isbn: '', owned: true,
+  notes: '', cover: '', isbn: '', owned: true, format: 'cartaceo',
 }
 
 function BookForm({ initial, onSaved }) {
@@ -427,6 +427,7 @@ function BookForm({ initial, onSaved }) {
       isbn: form.isbn.trim() || null,
       cover_url: form.cover.trim() || null,
       owned: form.owned,
+      format: form.format,
     })
     setSaving(false)
     if (error) {
@@ -538,6 +539,26 @@ function BookForm({ initial, onSaved }) {
                 className={[
                   'font-sans text-xs tracking-wide px-3 py-1.5 border transition-colors',
                   form.owned === o.value ? 'bg-ink text-paper border-ink' : 'bg-paper text-ink border-ink hover:bg-badge',
+                ].join(' ')}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Format toggle */}
+        <div>
+          <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-2">Formato</label>
+          <div className="flex gap-2">
+            {[{ value: 'cartaceo', label: 'Cartaceo' }, { value: 'ebook', label: 'Ebook' }].map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => set('format', o.value)}
+                className={[
+                  'font-sans text-xs tracking-wide px-3 py-1.5 border transition-colors',
+                  form.format === o.value ? 'bg-ink text-paper border-ink' : 'bg-paper text-ink border-ink hover:bg-badge',
                 ].join(' ')}
               >
                 {o.label}
