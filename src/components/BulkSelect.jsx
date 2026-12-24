@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LOCATIONS } from '../utils/bookLocation'
 import { Check } from 'lucide-react'
 
 // Wraps a BookCard / BookListRow while the library is in selection mode:
@@ -49,8 +50,10 @@ export function SelectableItem({ selecting, selected, onToggle, variant = 'grid'
 }
 
 // Sticky bar shown at the bottom of the library in selection mode.
-export function SelectionBar({ count, visibleCount, onSelectVisible, onClear, onDelete, onDone }) {
+export function SelectionBar({ count, visibleCount, onSelectVisible, onClear, onDelete, onMove, onDone }) {
   const [confirming, setConfirming] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [notice, setNotice] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState(null)
 
@@ -64,6 +67,16 @@ export function SelectionBar({ count, visibleCount, onSelectVisible, onClear, on
     } else {
       setConfirming(false)
     }
+  }
+
+  async function handleMove(location) {
+    setMoving(true)
+    setError(null)
+    setNotice(null)
+    const { message, error: err } = await onMove(location)
+    setMoving(false)
+    if (err) setError(err)
+    else setNotice(message)
   }
 
   const link = 'font-sans text-xs uppercase tracking-[0.12em] text-ink hover:text-accent transition-colors disabled:opacity-30 disabled:cursor-not-allowed'
@@ -91,9 +104,13 @@ export function SelectionBar({ count, visibleCount, onSelectVisible, onClear, on
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="font-sans text-xs uppercase tracking-[0.16em] text-muted">
-            {count === 0 ? 'Nessun libro selezionato' : `${count} ${count === 1 ? 'selezionato' : 'selezionati'}`}
-          </p>
+          <div>
+            <p className="font-sans text-xs uppercase tracking-[0.16em] text-muted">
+              {count === 0 ? 'Nessun libro selezionato' : `${count} ${count === 1 ? 'selezionato' : 'selezionati'}`}
+            </p>
+            {notice && <p className="font-serif text-sm text-ink mt-1">{notice}</p>}
+            {error && <p className="font-sans text-xs text-accent mt-1">{error}</p>}
+          </div>
           <div className="flex flex-wrap items-center gap-5">
             <button onClick={onSelectVisible} disabled={visibleCount === 0} className={link}>
               Seleziona tutti i {visibleCount} risultati
@@ -104,8 +121,23 @@ export function SelectionBar({ count, visibleCount, onSelectVisible, onClear, on
             <button onClick={onDone} className={link}>
               Fine
             </button>
+            {onMove && (
+              <span className="flex items-center gap-3">
+                <span className="font-sans text-xs uppercase tracking-[0.12em] text-muted">Sposta a</span>
+                {LOCATIONS.map((o) => (
+                  <button
+                    key={o.value}
+                    onClick={() => handleMove(o.value)}
+                    disabled={count === 0 || moving}
+                    className="font-sans text-xs uppercase tracking-[0.12em] px-3 py-2 border border-ink text-ink hover:bg-ink hover:text-paper transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </span>
+            )}
             <button
-              onClick={() => { setError(null); setConfirming(true) }}
+              onClick={() => { setError(null); setNotice(null); setConfirming(true) }}
               disabled={count === 0}
               className="font-sans text-xs uppercase tracking-[0.12em] px-4 py-2 border border-accent text-accent hover:bg-accent hover:text-paper transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
             >

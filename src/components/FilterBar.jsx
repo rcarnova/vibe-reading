@@ -20,6 +20,13 @@ const formatOptions = [
   { value: 'ebook', label: 'Ebook' },
 ]
 
+const locationOptions = [
+  { value: '', label: 'Tutti i luoghi' },
+  { value: 'vercelli', label: 'Vercelli' },
+  { value: 'vibo-marina', label: 'Vibo Marina' },
+  { value: 'none', label: 'Luogo non specificato' },
+]
+
 const ratingOptions = [
   { value: '', label: 'Qualsiasi voto' },
   { value: '5', label: '5 stelle' },
@@ -110,9 +117,22 @@ export default function FilterBar({ books, filters, onChange }) {
         <ChevronIcon />
       </div>
 
-      {(filters.genre || filters.status || filters.rating || filters.ownership || filters.format) && (
+      <div className="relative">
+        <select
+          value={filters.location ?? ''}
+          onChange={(e) => onChange({ ...filters, location: e.target.value })}
+          className={selectClass}
+        >
+          {locationOptions.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+        <ChevronIcon />
+      </div>
+
+      {(filters.genre || filters.status || filters.rating || filters.ownership || filters.format || filters.location) && (
         <button
-          onClick={() => onChange({ genre: '', status: '', rating: '', ownership: '', format: '' })}
+          onClick={() => onChange({ genre: '', status: '', rating: '', ownership: '', format: '', location: '' })}
           className="font-sans text-xs uppercase tracking-[0.12em] text-muted hover:text-accent transition-colors pb-1 border-b border-transparent hover:border-accent"
         >
           Cancella filtri
