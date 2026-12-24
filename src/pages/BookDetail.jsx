@@ -8,6 +8,7 @@ import { parseTitle } from '../utils/parseTitle'
 import { useAuth } from '../context/AuthContext'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
 import { USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
+import { LOCATIONS, bookLocationLabel } from '../utils/bookLocation'
 
 const statusBadge = {
   read:     'border-[#2D6A4F] text-[#2D6A4F]',
@@ -243,6 +244,7 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
     cover_url:      book.cover_url ?? '',
     owned:          book.owned !== false, // default true if null/undefined
     format:         book.format ?? 'cartaceo',
+    location:       book.location ?? null,
     takeaway:       book.takeaway ?? '',
     impact_score:   book.impact_score ?? 0,
   })
@@ -288,6 +290,7 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
         cover_url:      form.cover_url.trim() || null,
         owned:          form.owned,
         format:         form.format,
+        location:       form.format === 'cartaceo' ? form.location : null,
         ...(form.status === 'read' && {
           takeaway:     form.takeaway.trim() || null,
           impact_score: form.impact_score > 0 ? form.impact_score : null,
@@ -495,6 +498,28 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
               ))}
             </div>
           </div>
+
+          {/* Location — paper books only */}
+          {form.format === 'cartaceo' && (
+            <div>
+              <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-2">Dove si trova?</label>
+              <div className="flex gap-2">
+                {LOCATIONS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    onClick={() => set('location', form.location === o.value ? null : o.value)}
+                    className={[
+                      'font-sans text-xs tracking-wide px-3 py-1.5 border transition-colors',
+                      form.location === o.value ? 'bg-ink text-paper border-ink' : 'bg-paper text-ink border-ink hover:bg-badge',
+                    ].join(' ')}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Review */}
           <div>
@@ -928,7 +953,7 @@ function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextS
           </div>
         )}
 
-        <div className="flex gap-8 mb-8 pb-6 border-b border-rule">
+        <div className="flex flex-wrap gap-x-8 gap-y-4 mb-8 pb-6 border-b border-rule">
           <div>
             <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Anno</dt>
             <dd className="font-sans text-sm text-ink">{book.year > 0 ? book.year : '—'}</dd>
@@ -945,6 +970,12 @@ function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextS
             <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Formato</dt>
             <dd className="font-sans text-sm text-ink">{book.format === 'ebook' ? 'Ebook' : 'Cartaceo'}</dd>
           </div>
+          {bookLocationLabel(book) && (
+            <div>
+              <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Dove si trova</dt>
+              <dd className="font-sans text-sm text-ink">{bookLocationLabel(book)}</dd>
+            </div>
+          )}
         </div>
 
         {book.status === 'read' && user && (

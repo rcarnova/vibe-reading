@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { BrowserMultiFormatReader } from '@zxing/library'
 import { supabase } from '../lib/supabase'
+import { LOCATIONS, getLastLocation, setLastLocation } from '../utils/bookLocation'
 
 
 const GENRES = [
@@ -384,13 +385,13 @@ const EMPTY_FORM = {
 }
 
 function BookForm({ initial, onSaved }) {
-  const [form, setForm] = useState({ ...EMPTY_FORM, ...initial })
+  const [form, setForm] = useState({ ...EMPTY_FORM, location: getLastLocation(), ...initial })
   const [saving, setSaving] = useState(false)
   const [saveMessage, setSaveMessage] = useState(null)
   const [imgError, setImgError] = useState(false)
 
   useEffect(() => {
-    setForm({ ...EMPTY_FORM, ...initial })
+    setForm({ ...EMPTY_FORM, location: getLastLocation(), ...initial })
     setImgError(false)
   }, [initial])
 
@@ -428,6 +429,7 @@ function BookForm({ initial, onSaved }) {
       cover_url: form.cover.trim() || null,
       owned: form.owned,
       format: form.format,
+      location: form.format === 'cartaceo' ? form.location : null,
     })
     setSaving(false)
     if (error) {
@@ -439,6 +441,7 @@ function BookForm({ initial, onSaved }) {
       }
     } else {
       setSaveMessage(null)
+      if (form.format === 'cartaceo') setLastLocation(form.location)
       onSaved()
     }
   }
@@ -566,6 +569,28 @@ function BookForm({ initial, onSaved }) {
             ))}
           </div>
         </div>
+
+        {/* Location — paper books only; preselects the last one used */}
+        {form.format === 'cartaceo' && (
+          <div>
+            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-2">Dove si trova?</label>
+            <div className="flex gap-2">
+              {LOCATIONS.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => set('location', form.location === o.value ? null : o.value)}
+                  className={[
+                    'font-sans text-xs tracking-wide px-3 py-1.5 border transition-colors',
+                    form.location === o.value ? 'bg-ink text-paper border-ink' : 'bg-paper text-ink border-ink hover:bg-badge',
+                  ].join(' ')}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Notes */}
         <div>

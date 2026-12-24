@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import StarRating from './StarRating'
+import { bookLocationLabel } from '../utils/bookLocation'
 
 const statusBadge = {
   read:     'border-[#2D6A4F] text-[#2D6A4F]',
@@ -33,6 +34,11 @@ export default function BookListRow({ book }) {
           <span className="font-sans text-[10px] uppercase tracking-[0.14em] text-muted whitespace-nowrap">
             {book.author}
           </span>
+          {bookLocationLabel(book) && (
+            <span className="font-sans text-[10px] italic text-muted whitespace-nowrap ml-2">
+              · {bookLocationLabel(book)}
+            </span>
+          )}
         </div>
       </div>
 

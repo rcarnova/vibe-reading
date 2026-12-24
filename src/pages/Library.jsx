@@ -9,6 +9,7 @@ import FilterBar from '../components/FilterBar'
 import { isReadWithoutTakeaway } from '../utils/formatReadBook'
 import { ClassifyButton } from '../components/ClassifyButton'
 import { SelectableItem, SelectionBar } from '../components/BulkSelect'
+import { isPaper, locationLabel } from '../utils/bookLocation'
 import { useAuth } from '../context/AuthContext'
 
 // ─── persistence helpers ──────────────────────────────────────────────────────
@@ -106,7 +107,7 @@ function pageRange(current, total) {
 export default function Library() {
   const [allBooks, setAllBooks] = useState([])
   const [loadingBooks, setLoadingBooks] = useState(true)
-  const [filters, setFilters] = useState({ genre: '', status: '', rating: '', ownership: '', format: '' })
+  const [filters, setFilters] = useState({ genre: '', status: '', rating: '', ownership: '', format: '', location: '' })
   const [searchType, setSearchType] = useState('all') // 'all' | 'title' | 'author' | 'genre'
   const [view, setView] = useViewMode()
   const [sortField, sortDir, setSort] = useSort()
@@ -149,6 +150,32 @@ export default function Library() {
     }
     exitSelection()
     return null
+  }
+
+  // Moves the selected paper books to a location; ebooks are skipped.
+  // Returns { message, error }.
+  async function moveSelected(location) {
+    const selected = allBooks.filter((b) => selectedIds.has(b.id))
+    const ids = selected.filter(isPaper).map((b) => b.id)
+    const skipped = selected.length - ids.length
+    const moved = new Set()
+    let failed = false
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await supabase
+        .from('books')
+        .update({ location })
+        .in('id', ids.slice(i, i + 100))
+        .select('id')
+      for (const row of data ?? []) moved.add(row.id)
+      if (error) { failed = true; break }
+    }
+    setAllBooks((prev) => prev.map((b) => (moved.has(b.id) ? { ...b, location } : b)))
+    const where = locationLabel(location)
+    const skippedText = skipped > 0 ? ` (${skipped} ebook ignorat${skipped === 1 ? 'o' : 'i'})` : ''
+    if (failed || moved.size < ids.length) {
+      return { error: `Spostati ${moved.size} su ${ids.length}. Riprova per gli altri.` }
+    }
+    return { message: `${moved.size === 1 ? '1 libro spostato' : `${moved.size} libri spostati`} a ${where}${skippedText}` }
   }
 
   // Both ?q= and ?page= live in the URL
@@ -239,6 +266,8 @@ export default function Library() {
     if (filters.ownership === 'owned' && b.owned !== true) return false
     if (filters.ownership === 'wishlist' && !(b.owned === false && b.status === 'to-read')) return false
     if (filters.format && (b.format ?? 'cartaceo') !== filters.format) return false
+    if (filters.location === 'none' && !(isPaper(b) && !b.location)) return false
+    if (filters.location && filters.location !== 'none' && !(isPaper(b) && b.location === filters.location)) return false
     return true
   })
 
@@ -249,7 +278,7 @@ export default function Library() {
   const safePage     = Math.min(currentPage, totalPages)
   const paginated    = sorted.slice((safePage - 1) * BOOKS_PER_PAGE, safePage * BOOKS_PER_PAGE)
 
-  const isFiltered = q || filters.genre || filters.status || filters.rating || filters.ownership || filters.format
+  const isFiltered = q || filters.genre || filters.status || filters.rating || filters.ownership || filters.format || filters.location
 
   const selectClass = [
     'bg-transparent appearance-none cursor-pointer',
@@ -489,6 +518,7 @@ export default function Library() {
           onSelectVisible={() => setSelectedIds((prev) => new Set([...prev, ...sorted.map((b) => b.id)]))}
           onClear={() => setSelectedIds(new Set())}
           onDelete={deleteSelected}
+          onMove={moveSelected}
           onDone={exitSelection}
         />
       )}
