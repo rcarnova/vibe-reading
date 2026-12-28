@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
 import { USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 import { LOCATIONS, bookLocationLabel } from '../utils/bookLocation'
+import { LANGUAGES, languageLabel } from '../utils/bookDetails'
 
 const statusBadge = {
   read:     'border-[#2D6A4F] text-[#2D6A4F]',
@@ -247,6 +248,10 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
     format:         book.format ?? 'cartaceo',
     location:       book.location ?? null,
     read_year:      book.read_year ?? '',
+    publisher:      book.publisher ?? '',
+    translator:     book.translator ?? '',
+    language:       book.language ?? '',
+    pages:          book.pages ?? '',
     takeaway:       book.takeaway ?? '',
     impact_score:   book.impact_score ?? 0,
   })
@@ -293,6 +298,10 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
         owned:          form.owned,
         format:         form.format,
         location:       form.format === 'cartaceo' ? form.location : null,
+        publisher:      form.publisher.trim() || null,
+        translator:     form.translator.trim() || null,
+        language:       form.language || null,
+        pages:          form.pages ? parseInt(form.pages, 10) : null,
         ...(form.status === 'read' && {
           read_year:    form.read_year ? parseInt(form.read_year, 10) : null,
           takeaway:     form.takeaway.trim() || null,
@@ -522,6 +531,29 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
                   {o.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Edition details */}
+          <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div>
+              <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Editore</label>
+              <input value={form.publisher} onChange={(e) => set('publisher', e.target.value)} className={inputClass} />
+            </div>
+            <div>
+              <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Traduttore</label>
+              <input value={form.translator} onChange={(e) => set('translator', e.target.value)} placeholder="se è una traduzione" className={inputClass} />
+            </div>
+            <div>
+              <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Lingua</label>
+              <select value={form.language} onChange={(e) => set('language', e.target.value)} className={selectClass}>
+                <option value="">—</option>
+                {LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Pagine</label>
+              <input type="number" inputMode="numeric" min="1" value={form.pages} onChange={(e) => set('pages', e.target.value)} className={inputClass} />
             </div>
           </div>
 
@@ -996,6 +1028,30 @@ function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextS
             <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Formato</dt>
             <dd className="font-sans text-sm text-ink">{book.format === 'ebook' ? 'Ebook' : 'Cartaceo'}</dd>
           </div>
+          {book.publisher && (
+            <div>
+              <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Editore</dt>
+              <dd className="font-sans text-sm text-ink">{book.publisher}</dd>
+            </div>
+          )}
+          {book.translator && (
+            <div>
+              <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Traduzione</dt>
+              <dd className="font-sans text-sm text-ink">{book.translator}</dd>
+            </div>
+          )}
+          {languageLabel(book.language) && (
+            <div>
+              <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Lingua</dt>
+              <dd className="font-sans text-sm text-ink">{languageLabel(book.language)}</dd>
+            </div>
+          )}
+          {book.pages && (
+            <div>
+              <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Pagine</dt>
+              <dd className="font-sans text-sm text-ink">{book.pages}</dd>
+            </div>
+          )}
           {book.status === 'read' && book.read_year && (
             <div>
               <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Letto nel</dt>

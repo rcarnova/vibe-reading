@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { BrowserMultiFormatReader } from '@zxing/library'
 import { supabase } from '../lib/supabase'
 import { LOCATIONS, getLastLocation, setLastLocation } from '../utils/bookLocation'
+import { LANGUAGES, normalizeLanguage } from '../utils/bookDetails'
 
 
 const GENRES = [
@@ -70,6 +71,9 @@ function extractBookData(item) {
     isbn,
     cover,
     description: info.description || '',
+    publisher: info.publisher || '',
+    pages: info.pageCount > 0 ? info.pageCount : '',
+    language: normalizeLanguage(info.language) || '',
   }
 }
 
@@ -133,6 +137,8 @@ async function fetchByIsbnOpenLibraryApi(cleanISBN) {
       isbn: cleanISBN,
       cover: cover || '',
       description: '',
+      publisher: book.publishers?.[0]?.name || '',
+      pages: book.number_of_pages > 0 ? book.number_of_pages : '',
       source: 'Open Library API',
     }
   })
@@ -382,6 +388,7 @@ function SearchResult({ book, onSelect }) {
 const EMPTY_FORM = {
   title: '', author: '', year: '', genre: '', status: 'to-read', rating: 0,
   notes: '', cover: '', isbn: '', owned: true, format: 'cartaceo',
+  publisher: '', translator: '', language: '', pages: '',
 }
 
 function BookForm({ initial, onSaved }) {
@@ -425,6 +432,10 @@ function BookForm({ initial, onSaved }) {
       status: form.status,
       rating: form.status === 'read' && form.rating > 0 ? form.rating : null,
       read_year: form.status === 'read' && form.read_year ? parseInt(form.read_year, 10) : null,
+      publisher: form.publisher?.trim() || null,
+      translator: form.translator?.trim() || null,
+      language: form.language || null,
+      pages: form.pages ? parseInt(form.pages, 10) : null,
       review: form.notes.trim() || null,
       isbn: form.isbn.trim() || null,
       cover_url: form.cover.trim() || null,
@@ -591,6 +602,29 @@ function BookForm({ initial, onSaved }) {
           </div>
         </div>
 
+        {/* Edition details */}
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+          <div>
+            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Editore</label>
+            <input value={form.publisher ?? ''} onChange={(e) => set('publisher', e.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Traduttore</label>
+            <input value={form.translator ?? ''} onChange={(e) => set('translator', e.target.value)} placeholder="se è una traduzione" className={inputClass} />
+          </div>
+          <div>
+            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Lingua</label>
+            <select value={form.language ?? ''} onChange={(e) => set('language', e.target.value)} className={selectClass}>
+              <option value="">—</option>
+              {LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Pagine</label>
+            <input type="number" inputMode="numeric" min="1" value={form.pages ?? ''} onChange={(e) => set('pages', e.target.value)} className={inputClass} />
+          </div>
+        </div>
+
         {/* Location — paper books only; preselects the last one used */}
         {form.format === 'cartaceo' && (
           <div>
@@ -705,6 +739,9 @@ export default function AddBook() {
         year:   book.year || '',
         isbn:   book.isbn || cleanISBN,
         cover:  book.cover,
+        publisher: book.publisher || '',
+        pages:     book.pages || '',
+        language:  book.language || '',
       })
     } else {
       setIsbnError('Libro non trovato. Inserisci i dati manualmente.')
@@ -728,7 +765,7 @@ export default function AddBook() {
   }
 
   function handleSelectResult(book) {
-    setPrefill({ title: book.title, author: book.author, year: book.year || '', isbn: book.isbn, cover: book.cover })
+    setPrefill({ title: book.title, author: book.author, year: book.year || '', isbn: book.isbn, cover: book.cover, publisher: book.publisher || '', pages: book.pages || '', language: book.language || '' })
     setSearchResults([])
   }
 
