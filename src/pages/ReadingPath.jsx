@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { authedFetch } from '../lib/authedFetch'
 import { Link } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -44,7 +45,7 @@ Genera un percorso di lettura personalizzato con:
 
 Formatta la risposta in modo chiaro con sezioni separate. NON includere un'analisi generica del profilo di lettura.`
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -247,7 +248,8 @@ function ResultDisplay({ result, allBooks, onRegenerate, onShare, onSave, saving
 
 export default function ReadingPath() {
   const { user } = useAuth()
-  const [aiEnabled, setAiEnabled] = useState(() => localStorage.getItem('ai-enabled') === 'true')
+  const [aiPref, setAiPref] = useState(() => localStorage.getItem('ai-enabled') === 'true')
+  const aiEnabled = aiPref && !!user
   const [allBooks, setAllBooks] = useState([])
   const [loadingBooks, setLoadingBooks] = useState(true)
 
@@ -308,7 +310,7 @@ export default function ReadingPath() {
 
   async function handleGenerate() {
     if (!aiEnabled) {
-      setError('Attiva AI per generare percorsi')
+      setError(user ? 'Attiva AI per generare percorsi' : 'Accedi per generare percorsi')
       return
     }
     if (selectedContexts.length === 0) {
@@ -352,8 +354,8 @@ export default function ReadingPath() {
   }
 
   function toggleAI() {
-    const newValue = !aiEnabled
-    setAiEnabled(newValue)
+    const newValue = !aiPref
+    setAiPref(newValue)
     localStorage.setItem('ai-enabled', String(newValue))
   }
 

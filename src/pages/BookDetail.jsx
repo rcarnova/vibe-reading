@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { authedFetch } from '../lib/authedFetch'
 import { useParams, Link, Navigate, useNavigate } from 'react-router-dom'
 import { ExternalLink } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -1060,7 +1061,7 @@ async function fetchCriticalContext(book) {
     return book.critical_context ?? null
   }
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1121,7 +1122,7 @@ async function fetchSimilarBooks(book, force = false) {
     ? book.synopsis.slice(0, 300)
     : '(sinossi non disponibile: basati solo su titolo, autore e genere)'
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -1189,7 +1190,7 @@ async function fetchNextStep(book) {
     .map((b) => `- ${b.title} (${b.author ?? ''})`)
     .join('\n')
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1256,7 +1257,9 @@ export default function BookDetail() {
   const [similarBooks, setSimilarBooks] = useState(null)
   const [loadingSimilar, setLoadingSimilar] = useState(false)
 
-  const aiEnabled = localStorage.getItem('ai-enabled') === 'true'
+  const { user: aiUser } = useAuth()
+  // AI runs only for the signed-in owner: the server refuses anyone else.
+  const aiEnabled = !!aiUser && localStorage.getItem('ai-enabled') === 'true'
 
   async function fetchBook() {
     setLoadingBook(true)

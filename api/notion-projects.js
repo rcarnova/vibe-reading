@@ -1,11 +1,15 @@
 // Server-side proxy for the Notion "Progetti Studio/Venturo" database.
 // Keeps the Notion integration token out of the client bundle.
 
+import { requireOwner } from './_auth.js'
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     res.status(405).json({ error: { message: 'Method not allowed' } })
     return
   }
+
+  if (!(await requireOwner(req, res))) return
 
   const token = process.env.NOTION_TOKEN
   const dbId = process.env.NOTION_PROJECTS_DB_ID

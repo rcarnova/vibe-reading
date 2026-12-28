@@ -2,6 +2,8 @@
 // Keeps ANTHROPIC_API_KEY out of the client bundle — the browser calls this
 // endpoint instead of api.anthropic.com directly.
 
+import { requireOwner } from './_auth.js'
+
 const ALLOWED_MODELS = new Set(['claude-haiku-4-5-20251001', 'claude-sonnet-4-5'])
 const MAX_TOKENS_CAP = 3000
 
@@ -10,6 +12,8 @@ export default async function handler(req, res) {
     res.status(405).json({ error: { message: 'Method not allowed' } })
     return
   }
+
+  if (!(await requireOwner(req, res))) return
 
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {

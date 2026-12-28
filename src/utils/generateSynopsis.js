@@ -1,5 +1,7 @@
+import { authedFetch } from '../lib/authedFetch'
+
 async function generateSynopsis(title, author, genre) {
-  const response = await fetch('/api/anthropic', {
+  const response = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

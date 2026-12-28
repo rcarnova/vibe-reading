@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
+import { authedFetch } from '../lib/authedFetch'
 import { Link } from 'react-router-dom'
 import { Copy, ExternalLink, Sparkles } from 'lucide-react'
 import VibeLogo from '../components/VibeLogo'
+import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import { useCoverImage } from '../hooks/useCoverImage'
@@ -27,7 +29,7 @@ async function getRecommendations(userInput, toReadBooks, agenda, readBooks = []
     ? ' e che siano utili anche rispetto a quello che ha in agenda'
     : ''
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -93,7 +95,7 @@ const TIPOLOGIA_TO_GENRES = {
 }
 
 async function fetchActiveProjects() {
-  const res = await fetch('/api/notion-projects')
+  const res = await authedFetch('/api/notion-projects')
   if (!res.ok) return []
   const data = await res.json()
   return data.projects ?? []
@@ -127,7 +129,7 @@ async function fetchProjectBooks(projects) {
     .map((c, i) => `${i}. "${c.title}" — ${c.author ?? 'autore sconosciuto'} [${c.genre}]. ${(c.synopsis ?? '').slice(0, 150)}`)
     .join('\n')
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -263,7 +265,7 @@ async function generateConnection(news, books, agenda) {
     ? ', tenendo conto del suo contesto settimanale'
     : ''
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -569,7 +571,7 @@ async function fetchAlmanacConnection(events, books) {
     .map((b, i) => `${i}. "${b.title}" — ${b.author ?? ''} [${b.genre ?? 'genere non specificato'}]`)
     .join('\n')
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -734,11 +736,14 @@ export default function Home() {
   const textareaRef = useRef(null)
   const resultsRef = useRef(null)
 
-  const [aiEnabled, setAiEnabled] = useState(() => localStorage.getItem('ai-enabled') === 'true')
+  const { user } = useAuth()
+  const [aiPref, setAiPref] = useState(() => localStorage.getItem('ai-enabled') === 'true')
+  // AI runs only for the signed-in owner: the server refuses anyone else.
+  const aiEnabled = aiPref && !!user
 
   const toggleAI = () => {
-    const newValue = !aiEnabled
-    setAiEnabled(newValue)
+    const newValue = !aiPref
+    setAiPref(newValue)
     localStorage.setItem('ai-enabled', String(newValue))
   }
 
@@ -1134,9 +1139,29 @@ export default function Home() {
               onMouseEnter={(e) => { if (canSubmit) e.currentTarget.style.background = '#F0EFE9' }}
               onMouseLeave={(e) => { if (canSubmit) e.currentTarget.style.background = 'white' }}
             >
-              {loading ? 'Sto cercando…' : !aiEnabled ? 'Attiva AI per scoprire libri' : 'Scopri i tuoi prossimi libri'}
+              {loading ? 'Sto cercando…' : !user ? 'Accedi per scoprire libri' : !aiEnabled ? 'Attiva AI per scoprire libri' : 'Scopri i tuoi prossimi libri'}
             </button>
 
+            {!user ? (
+              <Link
+                to="/login"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  border: '1px solid rgba(255,255,255,0.4)',
+                  padding: '4px 12px',
+                  color: 'rgba(255,255,255,0.7)',
+                  fontFamily: 'Inter, system-ui, sans-serif',
+                  fontSize: '11px',
+                  letterSpacing: '0.05em',
+                  flexShrink: 0,
+                }}
+              >
+                <Sparkles size={11} strokeWidth={1.75} />
+                Accedi per usare l'AI
+              </Link>
+            ) : (
             <button
               onClick={toggleAI}
               style={{
@@ -1159,6 +1184,7 @@ export default function Home() {
               <Sparkles size={11} strokeWidth={1.75} />
               {aiEnabled ? 'AI attiva' : 'AI disattivata'}
             </button>
+            )}
           </div>
 
           {error && (

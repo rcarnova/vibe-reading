@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { authedFetch } from '../lib/authedFetch'
 import { Sparkles } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { fetchAllRows } from '../lib/fetchAllRows'
@@ -21,7 +22,7 @@ function formatDate(iso) {
 async function generateProfile(readBooks) {
   const bookList = readBooks.map(formatReadBook).join('\n')
 
-  const res = await fetch('/api/anthropic', {
+  const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
