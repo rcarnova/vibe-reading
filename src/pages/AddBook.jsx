@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { BrowserMultiFormatReader } from '@zxing/library'
 import { supabase } from '../lib/supabase'
-import { LOCATIONS, getLastLocation, setLastLocation } from '../utils/bookLocation'
+import { locationsFor, validLocation, getLastLocation, setLastLocation } from '../utils/bookLocation'
 import { LANGUAGES, normalizeLanguage } from '../utils/bookDetails'
 
 
@@ -385,6 +385,11 @@ function SearchResult({ book, onSelect }) {
 
 // ─── Shared constants ─────────────────────────────────────────────────────────
 
+function withLocation(form) {
+  const format = form.format ?? 'cartaceo'
+  return { ...form, location: validLocation(format, form.location) ?? getLastLocation(format) }
+}
+
 const EMPTY_FORM = {
   title: '', author: '', year: '', genre: '', status: 'to-read', rating: 0,
   notes: '', cover: '', isbn: '', owned: true, format: 'cartaceo',
@@ -392,18 +397,22 @@ const EMPTY_FORM = {
 }
 
 function BookForm({ initial, onSaved }) {
-  const [form, setForm] = useState({ ...EMPTY_FORM, location: getLastLocation(), ...initial })
+  const [form, setForm] = useState(() => withLocation({ ...EMPTY_FORM, ...initial }))
   const [saving, setSaving] = useState(false)
   const [saveMessage, setSaveMessage] = useState(null)
   const [imgError, setImgError] = useState(false)
 
   useEffect(() => {
-    setForm({ ...EMPTY_FORM, location: getLastLocation(), ...initial })
+    setForm(withLocation({ ...EMPTY_FORM, ...initial }))
     setImgError(false)
   }, [initial])
 
   function set(field, value) {
-    setForm((prev) => ({ ...prev, [field]: value }))
+    setForm((prev) => {
+      const next = { ...prev, [field]: value }
+      if (field === 'format' && !validLocation(value, prev.location)) next.location = getLastLocation(value)
+      return next
+    })
   }
 
   const selectClass = [
@@ -441,7 +450,7 @@ function BookForm({ initial, onSaved }) {
       cover_url: form.cover.trim() || null,
       owned: form.owned,
       format: form.format,
-      location: form.format === 'cartaceo' ? form.location : null,
+      location: validLocation(form.format, form.location),
     })
     setSaving(false)
     if (error) {
@@ -453,7 +462,7 @@ function BookForm({ initial, onSaved }) {
       }
     } else {
       setSaveMessage(null)
-      if (form.format === 'cartaceo') setLastLocation(form.location)
+      setLastLocation(form.location, form.format)
       onSaved()
     }
   }
@@ -625,12 +634,12 @@ function BookForm({ initial, onSaved }) {
           </div>
         </div>
 
-        {/* Location — paper books only; preselects the last one used */}
-        {form.format === 'cartaceo' && (
+        {/* Location: city for paper books, app for ebooks; preselects the last one used */}
+        {(
           <div>
             <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-2">Dove si trova?</label>
             <div className="flex gap-2">
-              {LOCATIONS.map((o) => (
+              {locationsFor(form.format).map((o) => (
                 <button
                   key={o.value}
                   type="button"

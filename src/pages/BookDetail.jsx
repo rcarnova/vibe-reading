@@ -9,7 +9,7 @@ import { parseTitle } from '../utils/parseTitle'
 import { useAuth } from '../context/AuthContext'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
 import { USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
-import { LOCATIONS, bookLocationLabel } from '../utils/bookLocation'
+import { locationsFor, validLocation, bookLocationLabel } from '../utils/bookLocation'
 import { LANGUAGES, languageLabel } from '../utils/bookDetails'
 import HighlightsSection from '../components/HighlightsSection'
 
@@ -298,7 +298,7 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
         cover_url:      form.cover_url.trim() || null,
         owned:          form.owned,
         format:         form.format,
-        location:       form.format === 'cartaceo' ? form.location : null,
+        location:       validLocation(form.format, form.location),
         publisher:      form.publisher.trim() || null,
         translator:     form.translator.trim() || null,
         language:       form.language || null,
@@ -558,12 +558,12 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
             </div>
           </div>
 
-          {/* Location — paper books only */}
-          {form.format === 'cartaceo' && (
+          {/* Location: city for paper books, app for ebooks */}
+          {(
             <div>
               <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-2">Dove si trova?</label>
               <div className="flex gap-2">
-                {LOCATIONS.map((o) => (
+                {locationsFor(form.format).map((o) => (
                   <button
                     key={o.value}
                     type="button"
