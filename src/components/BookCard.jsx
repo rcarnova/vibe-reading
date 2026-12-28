@@ -4,6 +4,7 @@ import StarRating from './StarRating'
 import { useCoverImage } from '../hooks/useCoverImage'
 import { parseTitle } from '../utils/parseTitle'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
+import { bookLocationLabel } from '../utils/bookLocation'
 
 const statusBadge = {
   read:     'border-[#2D6A4F] text-[#2D6A4F]',
@@ -82,6 +83,12 @@ export default function BookCard({ book }) {
         <p className="font-sans text-[10px] uppercase tracking-[0.14em] text-muted">
           {book.author}
         </p>
+
+        {bookLocationLabel(book) && (
+          <p className="font-sans text-[10px] italic text-muted -mt-1">
+            {bookLocationLabel(book)}
+          </p>
+        )}
 
         {loading ? (
           <div className="flex flex-col gap-1.5 mt-0.5">

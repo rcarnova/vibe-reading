@@ -179,24 +179,51 @@ Solo JSON, nient'altro. Se nessun libro è rilevante, restituisci una lista vuot
 // ─── Reality bridge API ───────────────────────────────────────────────────────
 
 const RSS_FEEDS = [
-  { url: 'https://api.rss2json.com/v1/api.json?rss_url=https://www.repubblica.it/rss/homepage/rss2.0.xml',      source: 'Repubblica' },
-  { url: 'https://api.rss2json.com/v1/api.json?rss_url=https://www.ilsole24ore.com/rss/italia--and--mondo.xml', source: 'Il Sole 24 Ore' },
-  { url: 'https://api.rss2json.com/v1/api.json?rss_url=https://feeds.feedburner.com/corriere-della-sera',       source: 'Corriere della Sera' },
+  { url: 'https://api.rss2json.com/v1/api.json?rss_url=https://www.repubblica.it/rss/homepage/rss2.0.xml', source: 'Repubblica' },
+  { url: 'https://api.rss2json.com/v1/api.json?rss_url=https://www.ilsole24ore.com/rss/italia.xml',       source: 'Il Sole 24 Ore' },
+  { url: 'https://api.rss2json.com/v1/api.json?rss_url=https://www.ansa.it/sito/ansait_rss.xml',          source: 'ANSA' },
+  { url: 'https://api.rss2json.com/v1/api.json?rss_url=https://www.internazionale.it/sitemaps/rss.xml',   source: 'Internazionale' },
 ]
 
+const NEWS_MAX_AGE_MS = 36 * 60 * 60 * 1000
+const NEWS_PER_SOURCE = 6
+
+// rss2json returns pubDate as "YYYY-MM-DD HH:MM:SS" in UTC; fall back to Date.parse for other formats
+function parsePubDate(raw) {
+  if (!raw) return null
+  const s = String(raw).trim()
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/)
+  const t = m ? Date.parse(`${m[1]}T${m[2]}Z`) : Date.parse(s)
+  return Number.isNaN(t) ? null : t
+}
+
+// e.g. "10 dicembre, 13:55"
+function formatNewsDate(ts) {
+  if (!ts) return ''
+  const d = new Date(ts)
+  const day = d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' })
+  const time = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })
+  return `${day}, ${time}`
+}
+
 async function fetchNews() {
+  const now = Date.now()
   const results = await Promise.allSettled(
     RSS_FEEDS.map(({ url, source }) =>
       fetch(url)
         .then((r) => r.json())
         .then((data) =>
-          (data.items ?? []).slice(0, 5).map((item) => ({
-            title:       (item.title ?? '').trim(),
-            description: (item.description ?? '').replace(/<[^>]+>/g, '').slice(0, 200).trim(),
-            link:        item.link ?? '',
-            pubDate:     item.pubDate ?? '',
-            source,
-          }))
+          (data.items ?? [])
+            .map((item) => ({
+              title:       (item.title ?? '').trim(),
+              description: (item.description ?? '').replace(/<[^>]+>/g, '').slice(0, 200).trim(),
+              link:        item.link ?? '',
+              pubDate:     parsePubDate(item.pubDate),
+              source,
+            }))
+            .filter((item) => item.pubDate && now - item.pubDate <= NEWS_MAX_AGE_MS)
+            .sort((a, b) => b.pubDate - a.pubDate)
+            .slice(0, NEWS_PER_SOURCE)
         )
     )
   )
@@ -206,11 +233,25 @@ async function fetchNews() {
     .flatMap((r) => r.value)
 
   const seen = new Set()
-  return allItems.filter((item) => {
-    if (!item.title || seen.has(item.title)) return false
-    seen.add(item.title)
-    return true
-  })
+  return allItems
+    .filter((item) => {
+      if (!item.title || seen.has(item.title)) return false
+      seen.add(item.title)
+      return true
+    })
+    .sort((a, b) => b.pubDate - a.pubDate)
+}
+
+// Find the fetched news item the AI picked, by title (never trust URLs from the AI)
+function matchNewsItem(news, title) {
+  if (!title || !news?.length) return null
+  const t = title.toLowerCase().trim()
+  return news.find((n) => n.title?.toLowerCase().trim() === t)
+    ?? news.find(
+      (n) => n.title?.toLowerCase().includes(t.slice(0, 30))
+        || t.includes(n.title?.toLowerCase()?.slice(0, 30))
+    )
+    ?? null
 }
 
 async function generateConnection(news, books, agenda) {
@@ -234,7 +275,7 @@ async function generateConnection(news, books, agenda) {
       messages: [{
         role: 'user',
         content: `${agendaLine}Queste sono le notizie di oggi:
-${news.map((n) => `- ${n.title}: ${n.description}`).join('\n')}
+${news.map((n) => `- [${formatNewsDate(n.pubDate)}] ${n.title}: ${n.description}`).join('\n')}
 
 Questi sono i libri nella biblioteca dell'utente (tutti gli stati):
 ${books.map((b) => `${b.status === 'read' ? formatReadBook(b) : `- ${b.title} (${b.author ?? ''})`} [${b.status}]`).join('\n')}
@@ -243,8 +284,7 @@ Trova UN SOLO collegamento interessante tra una notizia attuale e un libro in bi
 
 Rispondi in JSON:
 {
-  "news_title": "titolo della notizia",
-  "news_url": "url della notizia",
+  "news_title": "titolo esatto della notizia, senza la data",
   "book_title": "titolo esatto del libro in biblioteca",
   "connection": "una frase di max 30 parole che spiega il collegamento inaspettato",
   "spark": "una domanda provocatoria di max 15 parole che collega i due"
@@ -257,7 +297,12 @@ Solo JSON.`,
   const data = await res.json()
   const text = data.content[0].text.trim()
   const clean = text.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '')
-  return JSON.parse(clean)
+  const conn = JSON.parse(clean)
+  delete conn.news_url
+  const item = matchNewsItem(news, conn.news_title)
+  conn.news_link = item?.link || null
+  conn.news_pubDate = item?.pubDate || null
+  return conn
 }
 
 // ─── Recommended card ─────────────────────────────────────────────────────────
@@ -392,7 +437,7 @@ function RealityBridgeSkeleton() {
   )
 }
 
-function RealityBridgeCard({ connection, newsUrl, book, onRefresh, loadingRefresh, onNavigate }) {
+function RealityBridgeCard({ connection, newsUrl, newsDate, book, onRefresh, loadingRefresh, onNavigate }) {
   return (
     <div
       className="rounded-sm overflow-hidden fade-in"
@@ -417,6 +462,11 @@ function RealityBridgeCard({ connection, newsUrl, book, onRefresh, loadingRefres
           <p className="font-sans text-sm font-medium leading-snug" style={{ color: 'white' }}>
             {connection.news_title}
           </p>
+          {newsDate && (
+            <p className="font-sans text-[10px] mt-1" style={{ color: 'rgba(255,255,255,0.6)' }}>
+              {newsDate}
+            </p>
+          )}
         </div>
 
         {/* Divider */}
@@ -659,6 +709,21 @@ function AlmanaccoCard({ almanac, onRefresh, loadingRefresh, onNavigate }) {
 
 function ss(key) { try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null } }
 
+// Cache with expiry: entries are stored as { data, generatedAt }
+const SIX_HOURS_MS = 6 * 60 * 60 * 1000
+const within6h = (t) => Date.now() - t < SIX_HOURS_MS
+const sameDay = (t) => new Date(t).toDateString() === new Date().toDateString()
+
+function saveCache(key, data) {
+  sessionStorage.setItem(key, JSON.stringify({ data, generatedAt: Date.now() }))
+}
+
+function readCache(key, isValid) {
+  const entry = ss(key)
+  if (!entry || typeof entry.generatedAt !== 'number' || !isValid(entry.generatedAt)) return null
+  return entry.data ?? null
+}
+
 export default function Home() {
   const [input, setInput] = useState(() => ss('home-query') ?? '')
   const [agenda, setAgenda] = useState(() => sessionStorage.getItem('home-agenda') ?? '')
@@ -680,16 +745,16 @@ export default function Home() {
   // Reality bridge state
   const [bridgeBooks, setBridgeBooks] = useState([])
   const [bridgeNews, setBridgeNews] = useState(null)
-  const [connection, setConnection] = useState(() => ss('reality-bridge'))
+  const [connection, setConnection] = useState(() => readCache('reality-bridge', within6h))
   const [loadingConnection, setLoadingConnection] = useState(false)
   const [loadingRefresh, setLoadingRefresh] = useState(false)
 
   // Work projects state
-  const [workBooks, setWorkBooks] = useState(() => ss('work-books'))
+  const [workBooks, setWorkBooks] = useState(() => readCache('work-books', within6h))
   const [loadingWorkBooks, setLoadingWorkBooks] = useState(false)
 
   // Almanac state
-  const [almanac, setAlmanac] = useState(() => ss('almanacco'))
+  const [almanac, setAlmanac] = useState(() => readCache('almanacco', sameDay))
   const [loadingAlmanac, setLoadingAlmanac] = useState(false)
 
   // Restore scroll position after state is hydrated
@@ -707,11 +772,8 @@ export default function Home() {
 
   // Fetch books + news + generate connection on mount
   useEffect(() => {
-    // Connection already hydrated from sessionStorage in useState initializer
-    const alreadyCached = !!ss('reality-bridge')
-    if (alreadyCached) {
-      // Still fetch books so bridgeBooks is populated for URL resolution + refresh
-    }
+    // Connection already hydrated from sessionStorage in useState initializer (if < 6h old).
+    // Still fetch books + news so bridgeBooks/bridgeNews are populated for URL resolution + refresh.
 
     async function init() {
       setLoadingConnection(true)
@@ -729,13 +791,11 @@ export default function Home() {
         if (!aiEnabled) return
 
         // Only generate if not already cached
-        const cached = (() => {
-          try { return JSON.parse(sessionStorage.getItem('reality-bridge')) } catch { return null }
-        })()
+        const cached = readCache('reality-bridge', within6h)
         if (cached?.news_title) return
 
         const conn = await generateConnection(newsItems, books, sessionStorage.getItem('home-agenda') ?? '')
-        sessionStorage.setItem('reality-bridge', JSON.stringify(conn))
+        saveCache('reality-bridge', conn)
         setConnection(conn)
       } catch (err) {
         console.error('Reality bridge init error:', err)
@@ -750,7 +810,7 @@ export default function Home() {
 
   // Fetch active work projects + compute connected books on mount
   useEffect(() => {
-    const alreadyCached = !!ss('work-books')
+    const alreadyCached = !!readCache('work-books', within6h)
     if (alreadyCached || !aiEnabled) return
 
     async function initWork() {
@@ -759,7 +819,7 @@ export default function Home() {
         const projects = await fetchActiveProjects()
         if (!projects.length) return
         const books = await fetchProjectBooks(projects)
-        sessionStorage.setItem('work-books', JSON.stringify(books))
+        saveCache('work-books', books)
         setWorkBooks(books)
       } catch (err) {
         console.error('Work books init error:', err)
@@ -779,7 +839,7 @@ export default function Home() {
     try {
       const projects = await fetchActiveProjects()
       const books = projects.length ? await fetchProjectBooks(projects) : []
-      sessionStorage.setItem('work-books', JSON.stringify(books))
+      saveCache('work-books', books)
       setWorkBooks(books)
     } catch (err) {
       console.error('Work books refresh error:', err)
@@ -791,7 +851,7 @@ export default function Home() {
 
   // Fetch today's real historical events + compute a book connection on mount
   useEffect(() => {
-    const alreadyCached = !!ss('almanacco')
+    const alreadyCached = !!readCache('almanacco', sameDay)
     if (alreadyCached || !aiEnabled) return
 
     async function initAlmanac() {
@@ -804,7 +864,7 @@ export default function Home() {
         if (!events.length || !books?.length) return
         const result = await fetchAlmanacConnection(events, books)
         if (result) {
-          sessionStorage.setItem('almanacco', JSON.stringify(result))
+          saveCache('almanacco', result)
           setAlmanac(result)
         }
       } catch (err) {
@@ -828,7 +888,7 @@ export default function Home() {
         fetchAllRows(() => supabase.from('books').select('id, title, author, genre, cover_url')),
       ])
       const result = events.length && books?.length ? await fetchAlmanacConnection(events, books) : null
-      sessionStorage.setItem('almanacco', JSON.stringify(result))
+      saveCache('almanacco', result)
       setAlmanac(result)
     } catch (err) {
       console.error('Almanac refresh error:', err)
@@ -844,7 +904,7 @@ export default function Home() {
     setConnection(null)
     try {
       const conn = await generateConnection(bridgeNews, bridgeBooks, agenda)
-      sessionStorage.setItem('reality-bridge', JSON.stringify(conn))
+      saveCache('reality-bridge', conn)
       setConnection(conn)
     } catch (err) {
       console.error('Reality bridge refresh error:', err)
@@ -859,16 +919,14 @@ export default function Home() {
       ?? (connection.book_title ? { id: null, title: connection.book_title, author: '', isbn: null, cover_url: null } : null)
     : null
 
-  // Resolve the actual news URL from fetched items (AI often returns garbled/missing URLs)
+  // Resolve the news link/date from the fetched items only — never from the AI's output.
+  // If no fetched item matches, the "Leggi la notizia" link is hidden.
+  const matchedNews = connection ? matchNewsItem(bridgeNews, connection.news_title) : null
   const resolvedNewsUrl = (() => {
-    if (!connection || !bridgeNews) return null
-    const matched = bridgeNews.find(
-      (n) => n.title?.toLowerCase().includes(connection.news_title?.toLowerCase()?.slice(0, 30))
-        || connection.news_title?.toLowerCase().includes(n.title?.toLowerCase()?.slice(0, 30))
-    )
-    const url = matched?.link || connection.news_url || ''
+    const url = matchedNews?.link || connection?.news_link || ''
     return url.startsWith('http') ? url : null
   })()
+  const resolvedNewsDate = formatNewsDate(matchedNews?.pubDate || connection?.news_pubDate)
 
   // Determine whether to show the bridge section at all
   const showBridge = aiEnabled && (loadingConnection || connection)
@@ -1126,6 +1184,7 @@ export default function Home() {
                 <RealityBridgeCard
                   connection={connection}
                   newsUrl={resolvedNewsUrl}
+                  newsDate={resolvedNewsDate}
                   book={bridgeBook}
                   onRefresh={handleRefreshConnection}
                   loadingRefresh={loadingRefresh}
