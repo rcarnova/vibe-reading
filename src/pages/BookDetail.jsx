@@ -11,6 +11,7 @@ import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
 import { USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 import { LOCATIONS, bookLocationLabel } from '../utils/bookLocation'
 import { LANGUAGES, languageLabel } from '../utils/bookDetails'
+import HighlightsSection from '../components/HighlightsSection'
 
 const statusBadge = {
   read:     'border-[#2D6A4F] text-[#2D6A4F]',
@@ -1122,6 +1123,10 @@ function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextS
             </blockquote>
           </section>
         )}
+
+        <div className={book.favorite_quote ? 'mt-8' : ''}>
+          <HighlightsSection bookId={book.id} user={user} />
+        </div>
 
         <CriticalContext book={book} context={criticalContext} loading={loadingCritical} />
 
