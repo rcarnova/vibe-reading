@@ -151,7 +151,7 @@ export default function ReaderProfile() {
     try {
       const { data: books, error: booksError } = await fetchAllRows(() => supabase
         .from('books')
-        .select('title, author, rating, impact_score, takeaway')
+        .select('title, author, rating, impact_score, takeaway, read_year')
         .eq('status', 'read'))
 
       if (booksError) throw new Error(booksError.message)

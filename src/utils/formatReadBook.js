@@ -7,6 +7,7 @@ export const USER_VOICE_INSTRUCTION =
 // "- Titolo (Autore) ★4 impatto 5: 'mi ha insegnato che...'"
 export function formatReadBook(book) {
   let line = `- ${book.title} (${book.author ?? 'autore sconosciuto'})`
+  if (book.read_year) line += ` letto nel ${book.read_year}`
   if (book.rating > 0) line += ` ★${book.rating}`
   if (book.impact_score > 0) line += ` impatto ${book.impact_score}`
   const takeaway = book.takeaway?.trim()

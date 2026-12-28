@@ -785,7 +785,7 @@ export default function Home() {
       try {
         const [newsItems, { data: books }] = await Promise.all([
           fetchNews(),
-          fetchAllRows(() => supabase.from('books').select('id, title, author, status, isbn, cover_url, owned, rating, impact_score, takeaway')),
+          fetchAllRows(() => supabase.from('books').select('id, title, author, status, isbn, cover_url, owned, rating, impact_score, takeaway, read_year')),
         ])
 
         if (!newsItems.length || !books?.length) return
@@ -971,7 +971,7 @@ export default function Home() {
       // Read books carrying the user's own voice (takeaway / impact)
       const { data: voiced } = await supabase
         .from('books')
-        .select('title, author, rating, impact_score, takeaway')
+        .select('title, author, rating, impact_score, takeaway, read_year')
         .eq('status', 'read')
         .or('takeaway.not.is.null,impact_score.not.is.null')
         .order('impact_score', { ascending: false, nullsFirst: false })

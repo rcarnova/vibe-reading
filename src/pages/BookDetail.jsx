@@ -246,6 +246,7 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
     owned:          book.owned !== false, // default true if null/undefined
     format:         book.format ?? 'cartaceo',
     location:       book.location ?? null,
+    read_year:      book.read_year ?? '',
     takeaway:       book.takeaway ?? '',
     impact_score:   book.impact_score ?? 0,
   })
@@ -293,6 +294,7 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
         format:         form.format,
         location:       form.format === 'cartaceo' ? form.location : null,
         ...(form.status === 'read' && {
+          read_year:    form.read_year ? parseInt(form.read_year, 10) : null,
           takeaway:     form.takeaway.trim() || null,
           impact_score: form.impact_score > 0 ? form.impact_score : null,
         }),
@@ -423,7 +425,11 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
                 <button
                   key={o.value}
                   type="button"
-                  onClick={() => set('status', o.value)}
+                  onClick={() => {
+                    set('status', o.value)
+                    // First time a book is marked read: assume it was this year.
+                    if (o.value === 'read' && !form.read_year) set('read_year', String(new Date().getFullYear()))
+                  }}
                   className={[
                     'font-sans text-xs tracking-wide px-3 py-1.5 border transition-colors',
                     form.status === o.value
@@ -444,6 +450,25 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
                 Voto
               </label>
               <StarPicker value={form.rating} onChange={(v) => set('rating', v)} />
+            </div>
+          )}
+
+          {/* Reading year — only when read */}
+          {form.status === 'read' && (
+            <div>
+              <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">
+                Anno di lettura
+              </label>
+              <input
+                type="number"
+                inputMode="numeric"
+                min="1950"
+                max={new Date().getFullYear()}
+                value={form.read_year}
+                onChange={(e) => set('read_year', e.target.value)}
+                placeholder="es. 2025"
+                className={[inputClass, 'max-w-[8rem]'].join(' ')}
+              />
             </div>
           )}
 
@@ -971,7 +996,13 @@ function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextS
             <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Formato</dt>
             <dd className="font-sans text-sm text-ink">{book.format === 'ebook' ? 'Ebook' : 'Cartaceo'}</dd>
           </div>
-          {bookLocationLabel(book) && (
+          {book.status === 'read' && book.read_year && (
+            <div>
+              <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Letto nel</dt>
+              <dd className="font-sans text-sm text-ink">{book.read_year}</dd>
+            </div>
+          )}
+                    {bookLocationLabel(book) && (
             <div>
               <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Dove si trova</dt>
               <dd className="font-sans text-sm text-ink">{bookLocationLabel(book)}</dd>
