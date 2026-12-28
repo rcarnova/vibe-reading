@@ -53,6 +53,7 @@ const SORT_OPTIONS = [
   { value: 'title',  label: 'Titolo' },
   { value: 'author', label: 'Autore' },
   { value: 'year',   label: 'Anno' },
+  { value: 'read_year', label: 'Anno di lettura' },
   { value: 'rating', label: 'Voto' },
 ]
 
@@ -71,6 +72,15 @@ function sortBooks(list, field, dir) {
       case 'year': {
         const ay = (a.year != null && a.year > 0) ? a.year : (dir === 'asc' ? Infinity : -Infinity)
         const by = (b.year != null && b.year > 0) ? b.year : (dir === 'asc' ? Infinity : -Infinity)
+        return mul * (ay - by)
+      }
+      case 'read_year': {
+        // Books without a reading year always go last.
+        const ay = a.read_year > 0 ? a.read_year : null
+        const by = b.read_year > 0 ? b.read_year : null
+        if (ay === by) return (a.title ?? '').localeCompare(b.title ?? '', undefined, { sensitivity: 'base' })
+        if (ay === null) return 1
+        if (by === null) return -1
         return mul * (ay - by)
       }
       case 'rating': {
@@ -102,7 +112,7 @@ function pageRange(current, total) {
   return pages
 }
 
-const FILTER_KEYS = ['genre', 'status', 'rating', 'ownership', 'format', 'location']
+const FILTER_KEYS = ['genre', 'status', 'rating', 'ownership', 'format', 'location', 'readyear']
 
 // ─── component ────────────────────────────────────────────────────────────────
 
@@ -293,6 +303,8 @@ export default function Library() {
     if (filters.ownership === 'owned' && b.owned !== true) return false
     if (filters.ownership === 'wishlist' && !(b.owned === false && b.status === 'to-read')) return false
     if (filters.format && (b.format ?? 'cartaceo') !== filters.format) return false
+    if (filters.readyear === 'none' && !(b.status === 'read' && !b.read_year)) return false
+    if (filters.readyear && filters.readyear !== 'none' && String(b.read_year ?? '') !== filters.readyear) return false
     if (filters.location === 'none' && !(isPaper(b) && !b.location)) return false
     if (filters.location && filters.location !== 'none' && !(isPaper(b) && b.location === filters.location)) return false
     return true
@@ -305,7 +317,7 @@ export default function Library() {
   const safePage     = Math.min(currentPage, totalPages)
   const paginated    = sorted.slice((safePage - 1) * BOOKS_PER_PAGE, safePage * BOOKS_PER_PAGE)
 
-  const isFiltered = q || filters.genre || filters.status || filters.rating || filters.ownership || filters.format || filters.location
+  const isFiltered = q || filters.genre || filters.status || filters.rating || filters.ownership || filters.format || filters.location || filters.readyear
 
   const selectClass = [
     'bg-transparent appearance-none cursor-pointer',

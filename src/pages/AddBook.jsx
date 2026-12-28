@@ -424,6 +424,7 @@ function BookForm({ initial, onSaved }) {
       genre: form.genre || null,
       status: form.status,
       rating: form.status === 'read' && form.rating > 0 ? form.rating : null,
+      read_year: form.status === 'read' && form.read_year ? parseInt(form.read_year, 10) : null,
       review: form.notes.trim() || null,
       isbn: form.isbn.trim() || null,
       cover_url: form.cover.trim() || null,
@@ -510,7 +511,10 @@ function BookForm({ initial, onSaved }) {
               <button
                 key={o.value}
                 type="button"
-                onClick={() => set('status', o.value)}
+                onClick={() => {
+                  set('status', o.value)
+                  if (o.value === 'read' && !form.read_year) set('read_year', String(new Date().getFullYear()))
+                }}
                 className={[
                   'font-sans text-xs tracking-wide px-3 py-1.5 border transition-colors',
                   form.status === o.value ? 'bg-ink text-paper border-ink' : 'bg-paper text-ink border-ink hover:bg-badge',
@@ -527,6 +531,23 @@ function BookForm({ initial, onSaved }) {
           <div>
             <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-2">Voto</label>
             <StarPicker value={form.rating} onChange={(v) => set('rating', v)} />
+          </div>
+        )}
+
+        {/* Reading year — only when read */}
+        {form.status === 'read' && (
+          <div>
+            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Anno di lettura</label>
+            <input
+              type="number"
+              inputMode="numeric"
+              min="1950"
+              max={new Date().getFullYear()}
+              value={form.read_year ?? ''}
+              onChange={(e) => set('read_year', e.target.value)}
+              placeholder="es. 2025"
+              className={[inputClass, 'max-w-[8rem]'].join(' ')}
+            />
           </div>
         )}
 

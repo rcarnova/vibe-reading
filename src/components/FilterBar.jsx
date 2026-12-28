@@ -37,6 +37,8 @@ const ratingOptions = [
 export default function FilterBar({ books, filters, onChange }) {
   const genres = [...new Set(books.map((b) => b.genre))].filter(Boolean).sort()
   const noTraceCount = books.filter(isReadWithoutTakeaway).length
+  const readYears = [...new Set(books.map((b) => b.read_year).filter((y) => y > 0))].sort((a, b) => b - a)
+  const readNoYear = books.filter((b) => b.status === 'read' && !b.read_year).length
 
   const selectClass = [
     'bg-transparent appearance-none cursor-pointer',
@@ -130,9 +132,24 @@ export default function FilterBar({ books, filters, onChange }) {
         <ChevronIcon />
       </div>
 
-      {(filters.genre || filters.status || filters.rating || filters.ownership || filters.format || filters.location) && (
+      <div className="relative">
+        <select
+          value={filters.readyear ?? ''}
+          onChange={(e) => onChange({ ...filters, readyear: e.target.value })}
+          className={selectClass}
+        >
+          <option value="">Ogni anno di lettura</option>
+          {readYears.map((y) => (
+            <option key={y} value={String(y)}>Letti nel {y}</option>
+          ))}
+          <option value="none">Letti, anno ignoto ({readNoYear})</option>
+        </select>
+        <ChevronIcon />
+      </div>
+
+      {(filters.genre || filters.status || filters.rating || filters.ownership || filters.format || filters.location || filters.readyear) && (
         <button
-          onClick={() => onChange({ genre: '', status: '', rating: '', ownership: '', format: '', location: '' })}
+          onClick={() => onChange({ genre: '', status: '', rating: '', ownership: '', format: '', location: '', readyear: '' })}
           className="font-sans text-xs uppercase tracking-[0.12em] text-muted hover:text-accent transition-colors pb-1 border-b border-transparent hover:border-accent"
         >
           Cancella filtri
