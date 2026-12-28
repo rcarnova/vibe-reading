@@ -9,7 +9,7 @@ import FilterBar from '../components/FilterBar'
 import { isReadWithoutTakeaway } from '../utils/formatReadBook'
 import { ClassifyButton } from '../components/ClassifyButton'
 import { SelectableItem, SelectionBar } from '../components/BulkSelect'
-import { isPaper, locationLabel } from '../utils/bookLocation'
+import { locationLabel, formatOfLocation, validLocation } from '../utils/bookLocation'
 import { useAuth } from '../context/AuthContext'
 
 // ─── persistence helpers ──────────────────────────────────────────────────────
@@ -162,11 +162,13 @@ export default function Library() {
     return null
   }
 
-  // Moves the selected paper books to a location; ebooks are skipped.
+  // Moves the selected books to a location; books of the other format
+  // (ebooks to a city, paper books to an app) are skipped.
   // Returns { message, error }.
   async function moveSelected(location) {
     const selected = allBooks.filter((b) => selectedIds.has(b.id))
-    const ids = selected.filter(isPaper).map((b) => b.id)
+    const fmt = formatOfLocation(location)
+    const ids = selected.filter((b) => (b.format ?? 'cartaceo') === fmt).map((b) => b.id)
     const skipped = selected.length - ids.length
     const moved = new Set()
     let failed = false
@@ -181,7 +183,8 @@ export default function Library() {
     }
     setAllBooks((prev) => prev.map((b) => (moved.has(b.id) ? { ...b, location } : b)))
     const where = locationLabel(location)
-    const skippedText = skipped > 0 ? ` (${skipped} ebook ignorat${skipped === 1 ? 'o' : 'i'})` : ''
+    const kind = fmt === 'ebook' ? 'cartace' : 'ebook'
+    const skippedText = skipped > 0 ? ` (${skipped} ${kind === 'ebook' ? 'ebook' : `cartace${skipped === 1 ? 'o' : 'i'}`} ignorat${skipped === 1 ? 'o' : 'i'})` : ''
     if (failed || moved.size < ids.length) {
       return { error: `Spostati ${moved.size} su ${ids.length}. Riprova per gli altri.` }
     }
@@ -305,8 +308,9 @@ export default function Library() {
     if (filters.format && (b.format ?? 'cartaceo') !== filters.format) return false
     if (filters.readyear === 'none' && !(b.status === 'read' && !b.read_year)) return false
     if (filters.readyear && filters.readyear !== 'none' && String(b.read_year ?? '') !== filters.readyear) return false
-    if (filters.location === 'none' && !(isPaper(b) && !b.location)) return false
-    if (filters.location && filters.location !== 'none' && !(isPaper(b) && b.location === filters.location)) return false
+    const loc = validLocation(b.format ?? 'cartaceo', b.location)
+    if (filters.location === 'none' && loc) return false
+    if (filters.location && filters.location !== 'none' && loc !== filters.location) return false
     return true
   })
 

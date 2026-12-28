@@ -24,6 +24,8 @@ const locationOptions = [
   { value: '', label: 'Tutti i luoghi' },
   { value: 'vercelli', label: 'Vercelli' },
   { value: 'vibo-marina', label: 'Vibo Marina' },
+  { value: 'apple-books', label: 'Apple Libri' },
+  { value: 'kindle', label: 'Kindle' },
   { value: 'none', label: 'Luogo non specificato' },
 ]
 
