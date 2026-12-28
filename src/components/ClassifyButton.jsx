@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { authedFetch } from '../lib/authedFetch'
 import { supabase } from '../lib/supabase'
 import { fetchAllRows } from '../lib/fetchAllRows'
 
@@ -35,7 +36,7 @@ export function ClassifyButton() {
 
       await Promise.all(batch.map(async (book) => {
         try {
-          const res = await fetch('/api/anthropic', {
+          const res = await authedFetch('/api/anthropic', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
