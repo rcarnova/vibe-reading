@@ -8,7 +8,8 @@ const textarea = 'w-full border border-rule bg-transparent p-3 font-serif text-s
 const SOURCE_LABELS = { apple_books: 'Apple Libri', kindle: 'Kindle', manual: null }
 
 function cleanText(text) {
-  return text.replace(/[ \t]*\n[ \t]*(?!\n)/g, ' ').replace(/\n{2,}/g, '\n\n').trim()
+  // Join hard-wrapped lines (next line starts lowercase), keep lists and paragraphs
+  return text.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n(?=\p{Ll})/gu, ' ').replace(/\n{3,}/g, '\n\n').trim()
 }
 
 function HighlightItem({ h, canEdit, onChange, onDelete }) {
