@@ -445,7 +445,7 @@ function BookForm({ initial, onSaved }) {
       translator: form.translator?.trim() || null,
       language: form.language || null,
       pages: form.pages ? parseInt(form.pages, 10) : null,
-      review: form.notes.trim() || null,
+      takeaway: form.status === 'read' ? (form.notes.trim().slice(0, 280) || null) : null,
       isbn: form.isbn.trim() || null,
       cover_url: form.cover.trim() || null,
       owned: form.owned,
@@ -656,17 +656,19 @@ function BookForm({ initial, onSaved }) {
           </div>
         )}
 
-        {/* Notes */}
-        <div>
-          <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Note (opzionale)</label>
-          <textarea
-            value={form.notes}
-            onChange={(e) => set('notes', e.target.value)}
-            rows={3}
-            placeholder="Pensieri, citazioni, impressioni..."
-            className={[inputClass, 'resize-none'].join(' ')}
-          />
-        </div>
+        {/* What the book left you, only for read books */}
+        {form.status === 'read' && (
+          <div>
+            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Cosa ti ha lasciato (opzionale)</label>
+            <textarea
+              value={form.notes}
+              onChange={(e) => set('notes', e.target.value.slice(0, 280))}
+              rows={3}
+              placeholder="In poche righe, con parole tue"
+              className={[inputClass, 'resize-none'].join(' ')}
+            />
+          </div>
+        )}
 
         {/* Cover URL (editable) */}
         <div>

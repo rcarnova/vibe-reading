@@ -241,8 +241,6 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
     genre:          book.genre ?? '',
     status:         book.status ?? 'to-read',
     rating:         book.rating ?? 0,
-    review:         book.review ?? '',
-    favorite_quote: book.favorite_quote ?? '',
     notes:          book.notes ?? '',
     cover_url:      book.cover_url ?? '',
     owned:          book.owned !== false, // default true if null/undefined
@@ -293,8 +291,6 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
         genre:          form.genre || null,
         status:         form.status,
         rating:         form.status === 'read' && form.rating > 0 ? form.rating : null,
-        review:         form.review.trim() || null,
-        favorite_quote: form.favorite_quote.trim() || null,
         cover_url:      form.cover_url.trim() || null,
         owned:          form.owned,
         format:         form.format,
@@ -579,34 +575,6 @@ function EditModal({ book, onClose, onSaved, onDeleted }) {
               </div>
             </div>
           )}
-
-          {/* Review */}
-          <div>
-            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">
-              Recensione (opzionale)
-            </label>
-            <textarea
-              value={form.review}
-              onChange={(e) => set('review', e.target.value)}
-              rows={3}
-              placeholder="Le tue impressioni sul libro..."
-              className={[inputClass, 'resize-none'].join(' ')}
-            />
-          </div>
-
-          {/* Favorite quote */}
-          <div>
-            <label className="block font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">
-              Citazione preferita (opzionale)
-            </label>
-            <textarea
-              value={form.favorite_quote}
-              onChange={(e) => set('favorite_quote', e.target.value)}
-              rows={2}
-              placeholder="Una frase che ti ha colpito..."
-              className={[inputClass, 'resize-none'].join(' ')}
-            />
-          </div>
 
           {/* Cover URL */}
           <div>
@@ -1065,6 +1033,12 @@ function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextS
               <dd className="font-sans text-sm text-ink">{bookLocationLabel(book)}</dd>
             </div>
           )}
+          {book.notes && (
+            <div>
+              <dt className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-1">Esemplare</dt>
+              <dd className="font-sans text-sm text-ink">{book.notes}</dd>
+            </div>
+          )}
         </div>
 
         {book.status === 'read' && user && (
@@ -1101,32 +1075,7 @@ function BookDetailContent({ book, onEdit, onBookUpdated, nextStep, loadingNextS
           </section>
         )}
 
-        {book.review && (
-          <section className="mb-8">
-            <h2 className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-4">
-              La mia recensione
-            </h2>
-            <p className="font-serif text-base leading-relaxed text-ink">{book.review}</p>
-          </section>
-        )}
-
-        {book.favorite_quote && (
-          <section className="mb-0">
-            <h2 className="font-sans text-[9px] uppercase tracking-[0.18em] text-muted mb-4">
-              Citazione preferita
-            </h2>
-            <blockquote
-              className="font-display italic text-xl sm:text-2xl leading-relaxed text-ink pl-5"
-              style={{ borderLeft: '3px solid #C41E3A' }}
-            >
-              &ldquo;{book.favorite_quote}&rdquo;
-            </blockquote>
-          </section>
-        )}
-
-        <div className={book.favorite_quote ? 'mt-8' : ''}>
-          <HighlightsSection bookId={book.id} user={user} />
-        </div>
+        <HighlightsSection bookId={book.id} user={user} />
 
         <CriticalContext book={book} context={criticalContext} loading={loadingCritical} />
 
@@ -1295,7 +1244,6 @@ async function fetchNextStep(book) {
         role: 'user',
         content: `Ho appena finito di leggere '${book.title}' di ${book.author}.
 Genere: ${book.genre ?? 'non specificato'}.
-${book.review ? 'La mia recensione: ' + book.review : ''}
 ${book.rating ? 'Rating: ' + book.rating + '/5' : ''}
 ${book.impact_score ? 'Impatto su di me: ' + book.impact_score + '/5' : ''}
 ${book.takeaway?.trim() ? 'Cosa mi ha lasciato: ' + book.takeaway.trim() : ''}
