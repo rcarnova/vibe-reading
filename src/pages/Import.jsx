@@ -299,11 +299,13 @@ export default function Import() {
             const filter = dup.matchedBy === 'isbn'
               ? supabase.from('books').update({
                   title: book.title, author: book.author, year: book.year, genre: book.genre,
-                  status: book.status, rating: book.rating, review: book.review, owned: importOwned,
+                  status: book.status, rating: book.rating, owned: importOwned,
+                  ...(book.review ? { takeaway: book.review.slice(0, 280) } : {}),
                 }).eq('isbn', book.isbn)
               : supabase.from('books').update({
                   title: book.title, author: book.author, year: book.year, genre: book.genre,
-                  status: book.status, rating: book.rating, review: book.review, owned: importOwned,
+                  status: book.status, rating: book.rating, owned: importOwned,
+                  ...(book.review ? { takeaway: book.review.slice(0, 280) } : {}),
                 }).eq('id', dup.existing.id)
             const { error } = await filter
             if (error) errors.push(`${book.title}: ${error.message}`)
@@ -317,7 +319,7 @@ export default function Import() {
               genre:  book.genre,
               status: book.status,
               rating: book.rating,
-              review: book.review,
+              takeaway: book.review ? book.review.slice(0, 280) : null,
               owned:  importOwned,
             })
             if (error && error.code === '23505') {
