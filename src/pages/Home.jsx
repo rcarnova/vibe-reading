@@ -1198,6 +1198,7 @@ export default function Home() {
         {/* Weekly shelf: an editorial page on paper, the main reading prompt */}
         <WeeklyShelf
           user={user}
+          canGenerate={aiEnabled}
           className="bg-paper px-6 sm:px-10 py-10 sm:py-12"
           style={{ width: 'min(1100px, 92vw)', marginTop: '64px', boxShadow: '0 10px 40px rgba(0,0,0,0.08)' }}
         />
