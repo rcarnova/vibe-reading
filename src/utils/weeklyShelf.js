@@ -25,8 +25,11 @@ export function currentWeek(now = new Date()) {
   const utcStart = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())
   const index = Math.max(0, Math.round((utcStart - EPOCH) / WEEK_MS))
   const key = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`
-  const sameMonth = start.getMonth() === end.getMonth()
-  const label = `${start.getDate()}${sameMonth ? '' : ` ${MONTHS[start.getMonth()]}`}, ${end.getDate()} ${MONTHS[end.getMonth()]} ${end.getFullYear()}`
+  // "dal 4 al 10 gennaio 2027", "dall'8 al 14 marzo 2027", "dal 28 dicembre al 3 gennaio 2027"
+  const from = (n) => (n === 8 || n === 11 ? `dall'${n}` : `dal ${n}`)
+  const to = (n) => (n === 1 ? "all'1" : n === 8 || n === 11 ? `all'${n}` : `al ${n}`)
+  const startMonth = start.getMonth() === end.getMonth() ? '' : ` ${MONTHS[start.getMonth()]}`
+  const label = `${start.getDate() === 1 ? "dall'1" : from(start.getDate())}${startMonth} ${to(end.getDate())} ${MONTHS[end.getMonth()]} ${end.getFullYear()}`
   return { key, index, label, kind: ROTATION[index % ROTATION.length], cycle: Math.floor(index / ROTATION.length) }
 }
 
