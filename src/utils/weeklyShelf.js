@@ -88,7 +88,7 @@ export function waitingShelf(books, weekKey) {
     kind: 'attesa',
     kicker: 'In attesa',
     title: 'Ti aspettano da più tempo',
-    intro: 'Sono nella tua libreria da anni e non li hai ancora aperti. Uno di questi potrebbe essere la prossima lettura.',
+    intro: 'Sono tra i primi entrati nella tua libreria e sono ancora da leggere. Uno di questi potrebbe essere la prossima lettura.',
     items: picks.map((b) => ({ book: b, why: null })),
   }
 }
