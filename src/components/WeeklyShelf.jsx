@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../lib/fetchAllRows'
 import { useCoverImage } from '../hooks/useCoverImage'
 import { parseTitle } from '../utils/parseTitle'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
@@ -54,8 +55,20 @@ function ShelfItem({ item, rank }) {
   )
 }
 
-export default function WeeklyShelf({ books, user }) {
+const BOOK_FIELDS = 'id, title, author, genre, status, owned, rating, impact_score, takeaway, read_year, synopsis, isbn, cover_url, format, tags, created_at'
+
+export default function WeeklyShelf({ user, className = 'mb-16', style }) {
   const week = currentWeek()
+  const [books, setBooks] = useState([])
+
+  // Loads its own catalogue, without the Nobel UTET collection (it has its own page).
+  useEffect(() => {
+    let cancelled = false
+    fetchAllRows(() => supabase.from('books').select(BOOK_FIELDS)).then(({ data }) => {
+      if (!cancelled) setBooks((data ?? []).filter((b) => !b.tags?.includes('Nobel UTET')))
+    })
+    return () => { cancelled = true }
+  }, [])
   const [shelf, setShelf] = useState(null)
   const [paths, setPaths] = useState(null)
   const [themeState, setThemeState] = useState({ status: 'idle', error: null })
@@ -116,7 +129,7 @@ export default function WeeklyShelf({ books, user }) {
   if (!shelf) {
     if (themeState.status !== 'loading') return null
     return (
-      <section className="mb-16">
+      <section className={className} style={style}>
         <p className={kicker}>La scelta della settimana · {week.label}</p>
         <div className="h-10 w-2/3 bg-rule animate-pulse mt-4" />
         <p className="font-sans text-xs text-muted mt-4">Sto scegliendo il tema di questa settimana tra i tuoi libri…</p>
@@ -125,7 +138,7 @@ export default function WeeklyShelf({ books, user }) {
   }
 
   return (
-    <section className="mb-16">
+    <section className={className} style={style}>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <p className={kicker}>La scelta della settimana · {week.label}</p>
         {user && shelf.kind === 'tema' && (
@@ -157,7 +170,6 @@ export default function WeeklyShelf({ books, user }) {
         )}
       </div>
       {themeState.error && <p className="font-sans text-xs text-accent mt-3">{themeState.error}</p>}
-      <hr className="border-rule mt-12" />
     </section>
   )
 }

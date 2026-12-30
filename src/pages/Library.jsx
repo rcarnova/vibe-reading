@@ -11,7 +11,6 @@ import { ClassifyButton } from '../components/ClassifyButton'
 import { SelectableItem, SelectionBar } from '../components/BulkSelect'
 import { locationLabel, formatOfLocation, validLocation } from '../utils/bookLocation'
 import { useAuth } from '../context/AuthContext'
-import WeeklyShelf from '../components/WeeklyShelf'
 
 // ─── persistence helpers ──────────────────────────────────────────────────────
 
@@ -345,9 +344,6 @@ export default function Library() {
         </p>
         <hr className="mt-6 border-rule" />
       </header>
-
-      {/* Weekly curated view: only on the first page, so paging stays fast */}
-      {!loadingBooks && currentPage === 1 && <WeeklyShelf books={allBooks} user={user} />}
 
       {/* Search bar */}
       <div className="mb-6 group/search">
