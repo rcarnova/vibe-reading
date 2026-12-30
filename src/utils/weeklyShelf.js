@@ -12,7 +12,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 // Themes are the most stimulating view, so they come every other week.
 const ROTATION = ['tema', 'anno', 'tema', 'percorso', 'tema', 'attesa']
 
-const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic']
+const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre']
 
 export function currentWeek(now = new Date()) {
   // Monday of the current week, in local time
@@ -25,12 +25,13 @@ export function currentWeek(now = new Date()) {
   const utcStart = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())
   const index = Math.max(0, Math.round((utcStart - EPOCH) / WEEK_MS))
   const key = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`
-  const label = `${start.getDate()} ${MONTHS[start.getMonth()]} – ${end.getDate()} ${MONTHS[end.getMonth()]}`
+  const sameMonth = start.getMonth() === end.getMonth()
+  const label = `${start.getDate()}${sameMonth ? '' : ` ${MONTHS[start.getMonth()]}`}, ${end.getDate()} ${MONTHS[end.getMonth()]} ${end.getFullYear()}`
   return { key, index, label, kind: ROTATION[index % ROTATION.length], cycle: Math.floor(index / ROTATION.length) }
 }
 
 // Small deterministic PRNG so a week always shows the same picks.
-function seeded(seedText) {
+export function seeded(seedText) {
   let h = 2166136261
   for (const c of seedText) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
   return () => {
