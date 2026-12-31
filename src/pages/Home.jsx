@@ -6,8 +6,7 @@ import VibeLogo from '../components/VibeLogo'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import WeeklyShelf from '../components/WeeklyShelf'
-import AgendaPicker from '../components/AgendaPicker'
-import { loadAgenda, describeItems } from '../utils/agenda'
+import ProjectPicker from '../components/ProjectPicker'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import { useCoverImage } from '../hooks/useCoverImage'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
@@ -15,15 +14,18 @@ import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 
 // ─── Recommendations API ──────────────────────────────────────────────────────
 
-async function getRecommendations(userInput, toReadBooks, agenda, readBooks = []) {
+async function getRecommendations(userInput, toReadBooks, projects, readBooks = []) {
   const bookList = toReadBooks
     .map((b) => `${b.owned === false ? '○' : '✓'} ${b.title} — ${b.author ?? ''}`)
     .join('\n')
 
-  // The reader may write a curiosity, pick something from the agenda, or both.
+  // The reader may write a curiosity, pick work projects, or both.
+  const projectList = projects
+    .map((p) => `"${p.name}" (${[(p.tipologia ?? []).join(', '), p.fase && `fase: ${p.fase}`].filter(Boolean).join(', ') || 'nessun altro dettaglio'})`)
+    .join('; ')
   const request = [
     userInput && `Il lettore è curioso di: '${userInput}'`,
-    agenda && `Il lettore vuole leggere per prepararsi a questo, scelto dalla sua agenda: ${agenda}. Interpreta con buon senso di cosa si tratta dal titolo. Se il titolo non lo chiarisce, non inventare dettagli.`,
+    projectList && `Il lettore vuole leggere per questi progetti di lavoro: ${projectList}. Se il nome non chiarisce di cosa si tratta, non inventare dettagli.`,
   ].filter(Boolean).join('\n\n') + '\n\n'
 
   const readLine = readBooks.length
@@ -255,15 +257,7 @@ function matchNewsItem(news, title) {
     ?? null
 }
 
-async function generateConnection(news, books, agenda) {
-  const agendaLine = agenda?.trim()
-    ? `L'utente questa settimana ha in agenda: ${agenda.trim()}.\n\n`
-    : ''
-
-  const agendaSuffix = agenda?.trim()
-    ? ', tenendo conto del suo contesto settimanale'
-    : ''
-
+async function generateConnection(news, books) {
   const res = await authedFetch('/api/anthropic', {
     method: 'POST',
     headers: {
@@ -275,13 +269,13 @@ async function generateConnection(news, books, agenda) {
       system: `Sei un consulente culturale. Rispondi sempre in italiano. ${USER_VOICE_INSTRUCTION}`,
       messages: [{
         role: 'user',
-        content: `${agendaLine}Queste sono le notizie di oggi:
+        content: `Queste sono le notizie di oggi:
 ${news.map((n) => `- [${formatNewsDate(n.pubDate)}] ${n.title}: ${n.description}`).join('\n')}
 
 Questi sono i libri nella biblioteca dell'utente (tutti gli stati):
 ${books.map((b) => `${b.status === 'read' ? formatReadBook(b) : `- ${b.title} (${b.author ?? ''})`} [${b.status}]`).join('\n')}
 
-Trova UN SOLO collegamento interessante tra una notizia attuale e un libro in biblioteca${agendaSuffix}. Scegli il collegamento più sorprendente e non ovvio.
+Trova UN SOLO collegamento interessante tra una notizia attuale e un libro in biblioteca. Scegli il collegamento più sorprendente e non ovvio.
 
 Rispondi in JSON:
 {
@@ -727,10 +721,11 @@ function readCache(key, isValid) {
 
 export default function Home() {
   const [input, setInput] = useState(() => ss('home-query') ?? '')
-  // Agenda from Google Calendar and Notion, kept for the day in this tab
-  const [agendaItems, setAgendaItems] = useState(() => readCache('home-agenda-items', sameDay) ?? [])
+  // Active Notion projects, kept for the day in this tab
+  const [projects, setProjects] = useState(() => readCache('home-projects', sameDay) ?? [])
+  const [projectsError, setProjectsError] = useState(false)
   const [picked, setPicked] = useState([])
-  const agenda = describeItems(agendaItems.filter((i) => picked.includes(i.id)))
+  const pickedProjects = projects.filter((p) => picked.includes(p.name))
   const [loading, setLoading] = useState(false)
   const [recommendations, setRecommendations] = useState(() => ss('home-recommendations'))
   const [allToRead, setAllToRead] = useState(null)
@@ -750,39 +745,35 @@ export default function Home() {
     localStorage.setItem('ai-enabled', String(newValue))
   }
 
-  const [agendaInfo, setAgendaInfo] = useState({ loading: false, note: '' })
-
-  function applyAgenda({ items, note }) {
-    setAgendaItems(items)
-    // With a problem to report, read again next time instead of keeping it
-    if (note) sessionStorage.removeItem('home-agenda-items')
-    else saveCache('home-agenda-items', items)
-    setAgendaInfo({ loading: false, note })
-  }
-
-  async function refreshAgenda() {
-    setAgendaInfo({ loading: true, note: '' })
-    applyAgenda(await loadAgenda())
-  }
-
   useEffect(() => {
     if (authLoading) return
     let cancelled = false
-    async function fillAgenda() {
-      sessionStorage.removeItem('home-agenda') // older free-text version
+    async function loadProjects() {
+      // Left over from the calendar version
+      sessionStorage.removeItem('home-agenda')
+      sessionStorage.removeItem('home-agenda-items')
       if (!signedIn) {
-        // Never leave private appointments behind after signing out
-        sessionStorage.removeItem('home-agenda-items')
-        setAgendaItems([])
+        // Never leave client names behind after signing out
+        sessionStorage.removeItem('home-projects')
+        setProjects([])
         setPicked([])
         return
       }
-      if (readCache('home-agenda-items', sameDay)) return
-      setAgendaInfo({ loading: true, note: '' })
-      const result = await loadAgenda()
-      if (!cancelled) applyAgenda(result)
+      if (readCache('home-projects', sameDay)) return
+      try {
+        const res = await authedFetch('/api/notion-projects')
+        if (!res.ok) throw new Error(`Notion ${res.status}`)
+        const list = (await res.json()).projects ?? []
+        if (cancelled) return
+        saveCache('home-projects', list)
+        setProjects(list)
+        setProjectsError(false)
+      } catch (err) {
+        console.error('Projects error:', err)
+        if (!cancelled) setProjectsError(true)
+      }
     }
-    fillAgenda()
+    loadProjects()
     return () => { cancelled = true }
   }, [authLoading, signedIn])
 
@@ -844,7 +835,7 @@ export default function Home() {
         const cached = readCache('reality-bridge', within6h)
         if (cached?.news_title) return
 
-        const conn = await generateConnection(newsItems, books, '')
+        const conn = await generateConnection(newsItems, books)
         saveCache('reality-bridge', conn)
         setConnection(conn)
       } catch (err) {
@@ -953,7 +944,7 @@ export default function Home() {
     setLoadingRefresh(true)
     setConnection(null)
     try {
-      const conn = await generateConnection(bridgeNews, bridgeBooks, agenda)
+      const conn = await generateConnection(bridgeNews, bridgeBooks)
       saveCache('reality-bridge', conn)
       setConnection(conn)
     } catch (err) {
@@ -1022,7 +1013,7 @@ export default function Home() {
         .order('impact_score', { ascending: false, nullsFirst: false })
         .limit(60)
 
-      const result = await getRecommendations(input.trim(), toRead, agenda, voiced ?? [])
+      const result = await getRecommendations(input.trim(), toRead, pickedProjects, voiced ?? [])
 
       const enriched = result.books.map((rec) => {
         const match = toRead.find(
@@ -1065,7 +1056,7 @@ export default function Home() {
     })
   }
 
-  const canSubmit = (input.trim().length >= 3 || !!agenda) && !loading && aiEnabled
+  const canSubmit = (input.trim().length >= 3 || pickedProjects.length > 0) && !loading && aiEnabled
 
   return (
     <div style={{ backgroundColor: '#C8D8E8', position: 'relative', minHeight: '100vh' }}>
@@ -1133,14 +1124,7 @@ export default function Home() {
           />
 
           {signedIn && (
-            <AgendaPicker
-              items={agendaItems}
-              picked={picked}
-              onToggle={togglePicked}
-              onRefresh={refreshAgenda}
-              loading={agendaInfo.loading}
-              note={agendaInfo.note}
-            />
+            <ProjectPicker projects={projects} picked={picked} onToggle={togglePicked} error={projectsError} />
           )}
 
           <div className="flex flex-col sm:flex-row items-center gap-3">
@@ -1157,7 +1141,7 @@ export default function Home() {
               onMouseEnter={(e) => { if (canSubmit) e.currentTarget.style.background = '#F0EFE9' }}
               onMouseLeave={(e) => { if (canSubmit) e.currentTarget.style.background = 'white' }}
             >
-              {loading ? 'Sto cercando…' : !user ? 'Accedi per scoprire libri' : !aiEnabled ? 'Attiva AI per scoprire libri' : agenda ? 'Trova libri per questo' : 'Scopri i tuoi prossimi libri'}
+              {loading ? 'Sto cercando…' : !user ? 'Accedi per scoprire libri' : !aiEnabled ? 'Attiva AI per scoprire libri' : pickedProjects.length ? 'Trova libri per questo' : 'Scopri i tuoi prossimi libri'}
             </button>
 
             {!user ? (
