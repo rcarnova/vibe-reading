@@ -10,13 +10,14 @@ import ProjectPicker from '../components/ProjectPicker'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import { useCoverImage } from '../hooks/useCoverImage'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
+import { resolvePicks } from '../utils/matchPicks'
 import { formatReadBook, USER_VOICE_INSTRUCTION } from '../utils/formatReadBook'
 
 // ─── Recommendations API ──────────────────────────────────────────────────────
 
 async function getRecommendations(userInput, toReadBooks, projects, readBooks = []) {
   const bookList = toReadBooks
-    .map((b) => `${b.owned === false ? '○' : '✓'} ${b.title} — ${b.author ?? ''}`)
+    .map((b, i) => `${i + 1}. ${b.owned === false ? '○' : '✓'} ${b.title} — ${b.author ?? ''}`)
     .join('\n')
 
   // The reader may write a curiosity, pick work projects, or both.
@@ -43,22 +44,23 @@ async function getRecommendations(userInput, toReadBooks, projects, readBooks = 
       system: 'Sei un consulente di lettura personale. Rispondi sempre in italiano. Sii diretto e coinvolgente. Preferisci suggerire libri già posseduti dall\'utente (✓) rispetto a quelli in wishlist (○), a meno che non sia chiaramente più pertinente. ' + USER_VOICE_INSTRUCTION,
       messages: [{
         role: 'user',
-        content: `${request}${readLine}Libri da leggere (✓ = posseduto, ○ = wishlist):
+        content: `${request}${readLine}Libri da leggere (numero, ✓ = posseduto, ○ = wishlist):
 ${bookList}
 
-Scegli esattamente 3 libri da questa lista che rispondono a questa richiesta. Per ognuno scrivi:
-- Titolo esatto (deve corrispondere alla lista)
+Scegli esattamente 3 libri dalla lista numerata, mai tra quelli già letti, che rispondono a questa richiesta. Per ognuno scrivi:
+- Il suo numero nella lista
 - Una sola frase (max 20 parole) che spiega perché questo libro serve per questa richiesta specifica
 
-Se nessun libro della lista è adatto, suggerisci 1 libro esterno chiaramente marcato come [Nuovo] e spiega brevemente.
+Se nessun libro della lista è adatto, suggerisci 1 libro esterno realmente esistente, con number null, titolo e autore.
 
 Formato risposta (JSON):
 {
   "books": [
     {
-      "title": "titolo esatto",
-      "reason": "una frase breve",
-      "isExternal": false
+      "number": 12,
+      "title": "titolo",
+      "author": "autore",
+      "reason": "una frase breve"
     }
   ]
 }
@@ -226,19 +228,13 @@ function RecommendedCard({ rec, libraryBook, index, onNavigate }) {
       <div className="w-full aspect-[2/3] overflow-hidden flex-shrink-0">
         {loading ? (
           <div className="w-full h-full animate-pulse bg-rule" />
-        ) : url && !imgError ? (
+        ) : (
           <img
-            src={url}
-            alt={rec.title}
+            src={url && !imgError ? url : generateCoverPlaceholder(rec.title, bookForCover.author)}
+            alt={`Copertina di ${rec.title}`}
             className="w-full h-full object-cover"
             onError={() => setImgError(true)}
           />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center bg-badge">
-            <svg className="w-8 h-8 text-rule" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-            </svg>
-          </div>
         )}
       </div>
 
@@ -271,7 +267,13 @@ function RecommendedCard({ rec, libraryBook, index, onNavigate }) {
     )
   }
 
-  return <div className="flex flex-col">{inner}</div>
+  // Not in the library: look it up, ready to be added
+  const query = [rec.title, rec.author].filter(Boolean).join(' ')
+  return (
+    <Link to={`/add-book?q=${encodeURIComponent(query)}`} onClick={onNavigate} className="flex flex-col hover:opacity-90 transition-opacity">
+      {inner}
+    </Link>
+  )
 }
 
 // ─── Reality bridge components ────────────────────────────────────────────────
@@ -870,13 +872,21 @@ export default function Home() {
 
       const result = await getRecommendations(input.trim(), toRead, pickedProjects, voiced ?? [])
 
-      const enriched = result.books.map((rec) => {
-        const match = toRead.find(
-          (b) => b.title.toLowerCase() === rec.title.toLowerCase()
-            || b.title.toLowerCase().includes(rec.title.toLowerCase().substring(0, 20))
-        )
-        return { rec, libraryBook: match ?? null }
-      })
+      const enriched = resolvePicks(result.books, toRead)
+      if (!enriched.length) throw new Error('Non ho trovato libri adatti, riprova.')
+
+      // A book suggested as new may already be on the shelves with another status
+      for (const item of enriched) {
+        if (item.libraryBook) continue
+        const { data: sameTitle } = await supabase
+          .from('books').select('*').ilike('title', `${item.rec.title.replace(/[%_\\]/g, '')}%`).limit(5)
+        const surname = item.rec.author.split(/\s+/).pop()?.toLowerCase()
+        const owned = surname && sameTitle?.find((b) => b.author?.toLowerCase().includes(surname))
+        if (owned) {
+          item.libraryBook = owned
+          item.rec = { ...item.rec, title: owned.title, author: owned.author, isExternal: false }
+        }
+      }
 
       setRecommendations(enriched)
       sessionStorage.setItem('home-recommendations', JSON.stringify(enriched))

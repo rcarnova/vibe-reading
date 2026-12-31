@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { BrowserMultiFormatReader } from '@zxing/library'
 import { supabase } from '../lib/supabase'
 import { locationsFor, validLocation, getLastLocation, setLastLocation } from '../utils/bookLocation'
@@ -710,8 +711,11 @@ function BookForm({ initial, onSaved }) {
 
 export default function AddBook() {
   console.log('[AddBook] rendered')
-  const [mode, setMode] = useState('barcode') // 'barcode' | 'search'
-  const [searchQuery, setSearchQuery] = useState('')
+  // /add-book?q=... opens on the title search, already filled and running
+  const [searchParams] = useSearchParams()
+  const initialQuery = searchParams.get('q') ?? ''
+  const [mode, setMode] = useState(initialQuery ? 'search' : 'barcode') // 'barcode' | 'search'
+  const [searchQuery, setSearchQuery] = useState(initialQuery)
   const [searchResults, setSearchResults] = useState([])
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState(null)
@@ -774,6 +778,13 @@ export default function AddBook() {
       setSearching(false)
     }
   }
+
+  const autoSearched = useRef(false)
+  useEffect(() => {
+    if (!initialQuery || autoSearched.current) return
+    autoSearched.current = true
+    handleSearch()
+  })
 
   function handleSelectResult(book) {
     setPrefill({ title: book.title, author: book.author, year: book.year || '', isbn: book.isbn, cover: book.cover, publisher: book.publisher || '', pages: book.pages || '', language: book.language || '' })
