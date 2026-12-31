@@ -6,7 +6,8 @@ import VibeLogo from '../components/VibeLogo'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import WeeklyShelf from '../components/WeeklyShelf'
-import { loadAgenda, AGENDA_MAX } from '../utils/agenda'
+import AgendaPicker from '../components/AgendaPicker'
+import { loadAgenda, describeItems } from '../utils/agenda'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import { useCoverImage } from '../hooks/useCoverImage'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
@@ -19,16 +20,14 @@ async function getRecommendations(userInput, toReadBooks, agenda, readBooks = []
     .map((b) => `${b.owned === false ? '○' : '✓'} ${b.title} — ${b.author ?? ''}`)
     .join('\n')
 
-  const agendaLine = agenda?.trim()
-    ? `Questa settimana ha in agenda: ${agenda.trim()}\n\n`
-    : ''
+  // The reader may write a curiosity, pick something from the agenda, or both.
+  const request = [
+    userInput && `Il lettore è curioso di: '${userInput}'`,
+    agenda && `Il lettore vuole leggere per prepararsi a questo, scelto dalla sua agenda: ${agenda}. Interpreta con buon senso di cosa si tratta dal titolo. Se il titolo non lo chiarisce, non inventare dettagli.`,
+  ].filter(Boolean).join('\n\n') + '\n\n'
 
   const readLine = readBooks.length
     ? `Libri già letti che gli hanno lasciato qualcosa (★ = rating, impatto da 1 a 5, tra apici il suo takeaway):\n${readBooks.map(formatReadBook).join('\n')}\n\n`
-    : ''
-
-  const agendaSuffix = agenda?.trim()
-    ? ' e che siano utili anche rispetto a quello che ha in agenda'
     : ''
 
   const res = await authedFetch('/api/anthropic', {
@@ -42,14 +41,12 @@ async function getRecommendations(userInput, toReadBooks, agenda, readBooks = []
       system: 'Sei un consulente di lettura personale. Rispondi sempre in italiano. Sii diretto e coinvolgente. Preferisci suggerire libri già posseduti dall\'utente (✓) rispetto a quelli in wishlist (○), a meno che non sia chiaramente più pertinente. ' + USER_VOICE_INSTRUCTION,
       messages: [{
         role: 'user',
-        content: `Il lettore è curioso di: '${userInput}'
-
-${agendaLine}${readLine}Libri da leggere (✓ = posseduto, ○ = wishlist):
+        content: `${request}${readLine}Libri da leggere (✓ = posseduto, ○ = wishlist):
 ${bookList}
 
-Scegli esattamente 3 libri da questa lista che rispondono alla sua curiosità${agendaSuffix}. Per ognuno scrivi:
+Scegli esattamente 3 libri da questa lista che rispondono a questa richiesta. Per ognuno scrivi:
 - Titolo esatto (deve corrispondere alla lista)
-- Una sola frase (max 20 parole) che spiega perché questo libro risponde alla sua curiosità specifica
+- Una sola frase (max 20 parole) che spiega perché questo libro serve per questa richiesta specifica
 
 Se nessun libro della lista è adatto, suggerisci 1 libro esterno chiaramente marcato come [Nuovo] e spiega brevemente.
 
@@ -730,7 +727,10 @@ function readCache(key, isValid) {
 
 export default function Home() {
   const [input, setInput] = useState(() => ss('home-query') ?? '')
-  const [agenda, setAgenda] = useState(() => sessionStorage.getItem('home-agenda') ?? '')
+  // Agenda from Google Calendar and Notion, kept for the day in this tab
+  const [agendaItems, setAgendaItems] = useState(() => readCache('home-agenda-items', sameDay) ?? [])
+  const [picked, setPicked] = useState([])
+  const agenda = describeItems(agendaItems.filter((i) => picked.includes(i.id)))
   const [loading, setLoading] = useState(false)
   const [recommendations, setRecommendations] = useState(() => ss('home-recommendations'))
   const [allToRead, setAllToRead] = useState(null)
@@ -750,41 +750,45 @@ export default function Home() {
     localStorage.setItem('ai-enabled', String(newValue))
   }
 
-  // Agenda: filled from Google Calendar and Notion once per tab, then editable.
   const [agendaInfo, setAgendaInfo] = useState({ loading: false, note: '' })
+
+  function applyAgenda({ items, note }) {
+    setAgendaItems(items)
+    // With a problem to report, read again next time instead of keeping it
+    if (note) sessionStorage.removeItem('home-agenda-items')
+    else saveCache('home-agenda-items', items)
+    setAgendaInfo({ loading: false, note })
+  }
 
   async function refreshAgenda() {
     setAgendaInfo({ loading: true, note: '' })
-    const { text, note } = await loadAgenda()
-    setAgenda(text)
-    sessionStorage.setItem('home-agenda', text)
-    setAgendaInfo({ loading: false, note })
+    applyAgenda(await loadAgenda())
   }
 
   useEffect(() => {
     if (authLoading) return
     let cancelled = false
     async function fillAgenda() {
+      sessionStorage.removeItem('home-agenda') // older free-text version
       if (!signedIn) {
-        // Never leave private appointments on screen after signing out
-        sessionStorage.removeItem('home-agenda')
-        setAgenda('')
+        // Never leave private appointments behind after signing out
+        sessionStorage.removeItem('home-agenda-items')
+        setAgendaItems([])
+        setPicked([])
         return
       }
-      if (sessionStorage.getItem('home-agenda')) return
+      if (readCache('home-agenda-items', sameDay)) return
       setAgendaInfo({ loading: true, note: '' })
-      const { text, note } = await loadAgenda()
-      if (cancelled) return
-      // Keep what the user typed while it was loading
-      if (!sessionStorage.getItem('home-agenda')) {
-        setAgenda(text)
-        sessionStorage.setItem('home-agenda', text)
-      }
-      setAgendaInfo({ loading: false, note })
+      const result = await loadAgenda()
+      if (!cancelled) applyAgenda(result)
     }
     fillAgenda()
     return () => { cancelled = true }
   }, [authLoading, signedIn])
+
+  function togglePicked(id) {
+    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
 
   // Reality bridge state
   const [bridgeBooks, setBridgeBooks] = useState([])
@@ -840,7 +844,7 @@ export default function Home() {
         const cached = readCache('reality-bridge', within6h)
         if (cached?.news_title) return
 
-        const conn = await generateConnection(newsItems, books, sessionStorage.getItem('home-agenda') ?? '')
+        const conn = await generateConnection(newsItems, books, '')
         saveCache('reality-bridge', conn)
         setConnection(conn)
       } catch (err) {
@@ -1054,14 +1058,14 @@ export default function Home() {
       return `${i + 1}. ${title}${authorPart}\n   ${rec.reason}`
     }).join('\n\n')
 
-    const text = `📚 I miei prossimi 3 libri\n${input.trim()}\n\n${lines}\n\n— Vibe Reading`
+    const text = `📚 I miei prossimi 3 libri\n${input.trim() ? `${input.trim()}\n` : ''}\n${lines}\n\n— Vibe Reading`
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     })
   }
 
-  const canSubmit = input.trim().length >= 20 && !loading && aiEnabled
+  const canSubmit = (input.trim().length >= 3 || !!agenda) && !loading && aiEnabled
 
   return (
     <div style={{ backgroundColor: '#C8D8E8', position: 'relative', minHeight: '100vh' }}>
@@ -1128,63 +1132,16 @@ export default function Home() {
             className="placeholder:text-white/60 transition-colors"
           />
 
-          {/* Agenda input */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-baseline justify-between gap-3">
-              <label
-                htmlFor="home-agenda"
-                className="font-sans uppercase tracking-[0.18em]"
-                style={{ fontSize: '11px', color: '#6B6B6B' }}
-              >
-                Cosa hai in agenda?
-              </label>
-              {signedIn && (
-                <button
-                  type="button"
-                  onClick={refreshAgenda}
-                  disabled={agendaInfo.loading}
-                  className="font-sans text-[11px] underline underline-offset-2 disabled:no-underline"
-                  style={{ color: '#4A4A4A' }}
-                >
-                  {agendaInfo.loading ? 'Leggo calendari e Notion…' : 'Aggiorna da calendari e Notion'}
-                </button>
-              )}
-            </div>
-            <textarea
-              id="home-agenda"
-              rows={Math.min(8, Math.max(1, agenda.split('\n').length))}
-              value={agenda}
-              maxLength={AGENDA_MAX}
-              onChange={(e) => {
-                const v = e.target.value
-                setAgenda(v)
-                sessionStorage.setItem('home-agenda', v)
-              }}
-              placeholder="es. workshop creatività, meeting con cliente, presentazione strategia..."
-              style={{
-                background: 'rgba(255,255,255,0.12)',
-                backdropFilter: 'blur(10px)',
-                WebkitBackdropFilter: 'blur(10px)',
-                border: '1px solid rgba(255,255,255,0.25)',
-                borderRadius: '2px',
-                padding: '10px 16px',
-                color: 'white',
-                fontSize: '14px',
-                fontFamily: 'Inter, system-ui, sans-serif',
-                outline: 'none',
-                resize: 'vertical',
-                lineHeight: 1.5,
-                width: '100%',
-                boxSizing: 'border-box',
-              }}
-              onFocus={(e) => { e.target.style.borderColor = 'rgba(255,255,255,0.5)' }}
-              onBlur={(e) => { e.target.style.borderColor = 'rgba(255,255,255,0.25)' }}
-              className="placeholder:text-white/40 transition-colors"
+          {signedIn && (
+            <AgendaPicker
+              items={agendaItems}
+              picked={picked}
+              onToggle={togglePicked}
+              onRefresh={refreshAgenda}
+              loading={agendaInfo.loading}
+              note={agendaInfo.note}
             />
-            {signedIn && agendaInfo.note && (
-              <p className="font-sans text-[11px]" style={{ color: '#4A4A4A' }}>{agendaInfo.note}</p>
-            )}
-          </div>
+          )}
 
           <div className="flex flex-col sm:flex-row items-center gap-3">
             <button
@@ -1200,7 +1157,7 @@ export default function Home() {
               onMouseEnter={(e) => { if (canSubmit) e.currentTarget.style.background = '#F0EFE9' }}
               onMouseLeave={(e) => { if (canSubmit) e.currentTarget.style.background = 'white' }}
             >
-              {loading ? 'Sto cercando…' : !user ? 'Accedi per scoprire libri' : !aiEnabled ? 'Attiva AI per scoprire libri' : 'Scopri i tuoi prossimi libri'}
+              {loading ? 'Sto cercando…' : !user ? 'Accedi per scoprire libri' : !aiEnabled ? 'Attiva AI per scoprire libri' : agenda ? 'Trova libri per questo' : 'Scopri i tuoi prossimi libri'}
             </button>
 
             {!user ? (

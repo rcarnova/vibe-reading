@@ -1,7 +1,5 @@
 import { authedFetch } from '../lib/authedFetch'
 
-export const AGENDA_MAX = 1200
-
 const DAYS = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato']
 
 function dayLabel(key) {
@@ -9,19 +7,24 @@ function dayLabel(key) {
   return `${DAYS[d.getDay()]} ${d.getDate()}`
 }
 
-// One line per day, then one line with the active Notion projects.
-export function formatAgenda(events, projects) {
-  const byDay = new Map()
-  for (const e of events) {
-    if (!byDay.has(e.day)) byDay.set(e.day, [])
-    byDay.get(e.day).push(e.time ? `${e.time} ${e.title}` : e.title)
-  }
-  const lines = [...byDay].map(([day, list]) => `${dayLabel(day)}: ${list.join(', ')}`)
-  const names = projects.map((p) => p.name)
-  const projectLine = names.length ? `Progetti: ${names.join(', ')}` : ''
-  // If it is too long, drop the furthest days and keep the projects.
-  while (lines.length && [...lines, projectLine].join('\n').length > AGENDA_MAX) lines.pop()
-  return [...lines, projectLine].filter(Boolean).join('\n').slice(0, AGENDA_MAX)
+// Appointments and active Notion projects as one list of things to read for.
+export function toItems(events, projects) {
+  return [
+    ...events.map((e) => ({
+      id: `${e.day}|${e.time ?? ''}|${e.title}`,
+      group: dayLabel(e.day),
+      time: e.time,
+      title: e.title,
+    })),
+    ...projects.map((p) => ({ id: `progetto|${p.name}`, group: 'Progetti', time: null, title: p.name })),
+  ]
+}
+
+// What the AI receives: only the picked items, without times.
+export function describeItems(items) {
+  return items
+    .map((i) => (i.group === 'Progetti' ? `progetto di lavoro "${i.title}"` : `${i.group}, "${i.title}"`))
+    .join('; ')
 }
 
 async function getJson(url) {
@@ -42,5 +45,5 @@ export async function loadAgenda() {
   const notes = []
   if (missing.length) notes.push(`Calendario da collegare: ${missing.join(', ')}.`)
   if (failed.length) notes.push(`Non riesco a leggere: ${failed.join(', ')}.`)
-  return { text: formatAgenda(events, projects), note: notes.join(' ') }
+  return { items: toItems(events, projects), note: notes.join(' ') }
 }
