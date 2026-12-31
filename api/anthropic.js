@@ -4,8 +4,15 @@
 
 import { requireOwner } from './_auth.js'
 
-const ALLOWED_MODELS = new Set(['claude-haiku-4-5-20251001', 'claude-sonnet-4-5'])
+const ALLOWED_MODELS = new Set(['claude-haiku-4-5-20251001', 'claude-sonnet-5-6'])
 const MAX_TOKENS_CAP = 3000
+
+// Claude Sonnet 5.6 always thinks before answering, and thinking counts toward
+// max_tokens: keep it short and leave room for it on top of the answer.
+const THINKING_MODELS = new Set(['claude-sonnet-5-6'])
+const THINKING_ROOM = 6000
+
+export const config = { maxDuration: 60 }
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -32,6 +39,9 @@ export default async function handler(req, res) {
     return
   }
 
+  const thinks = THINKING_MODELS.has(model)
+  const answerTokens = Math.min(max_tokens ?? 1000, MAX_TOKENS_CAP)
+
   try {
     const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -42,13 +52,25 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         model,
-        max_tokens: Math.min(max_tokens ?? 1000, MAX_TOKENS_CAP),
+        max_tokens: thinks ? answerTokens + THINKING_ROOM : answerTokens,
+        ...(thinks && { output_config: { effort: 'low' } }),
         system,
         messages,
       }),
     })
 
     const data = await anthropicRes.json()
+    if (anthropicRes.ok) {
+      // The client reads content[0].text, so thinking blocks stay here
+      data.content = (data.content ?? []).filter((block) => block.type === 'text')
+      if (data.content.length === 0) {
+        console.error('Empty answer from', model, data.stop_reason)
+        res.status(502).json({ error: { message: 'Risposta vuota dal modello, riprova.' } })
+        return
+      }
+    } else {
+      console.error('Anthropic error', anthropicRes.status, model, data?.error?.type)
+    }
     res.status(anthropicRes.status).json(data)
   } catch (err) {
     res.status(502).json({ error: { message: err.message || 'Upstream request failed' } })
