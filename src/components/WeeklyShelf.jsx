@@ -3,9 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import SpineShelf from './SpineShelf'
-import { useCoverImage } from '../hooks/useCoverImage'
 import { parseTitle } from '../utils/parseTitle'
-import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
 import {
   currentWeek, yearShelf, waitingShelf, pathShelf,
   loadCachedShelf, hydrateTheme, generateTheme,
@@ -16,54 +14,28 @@ const linkBtn = 'font-sans text-[10px] uppercase tracking-[0.18em] text-muted ho
 
 const STATUS = { read: 'Letto', reading: 'In lettura', 'to-read': 'Da leggere' }
 
-// One solid colour per pick, behind its cover.
-const TINTS = ['#E9B8A6', '#2F5D62', '#E3B23C', '#8FA98F', '#7A4B5E']
-
-// Card widths on a 6-column grid, so any number of picks fills its rows.
-const SPANS = {
-  1: ['sm:col-span-6'],
-  2: ['sm:col-span-3', 'sm:col-span-3'],
-  3: ['sm:col-span-2', 'sm:col-span-2', 'sm:col-span-2'],
-  4: ['sm:col-span-3', 'sm:col-span-3', 'sm:col-span-3', 'sm:col-span-3'],
-  5: ['sm:col-span-3', 'sm:col-span-3', 'sm:col-span-2', 'sm:col-span-2', 'sm:col-span-2'],
-}
-
-function ShelfItem({ item, index, span }) {
+// The covers live on the shelf above, so the list only says which and why.
+function ShelfItem({ item }) {
   const { book, why, whyIsMine } = item
-  const { loading, url } = useCoverImage(book, { fetchDescription: false })
-  const placeholder = generateCoverPlaceholder(book.title, book.author)
   const { title } = parseTitle(book.title)
   const status = book.status === 'read' && book.read_year ? `Letto nel ${book.read_year}` : STATUS[book.status]
 
   return (
-    <Link to={`/book/${book.id}`} className={`group flex flex-col text-left ${span}`}>
-      <div className="flex items-center justify-center h-60 sm:h-64" style={{ backgroundColor: TINTS[index % TINTS.length] }}>
-        {loading ? (
-          <div className="h-[78%] aspect-[2/3] animate-pulse bg-paper/40" />
-        ) : (
-          <img
-            src={url || placeholder}
-            alt={`Copertina di ${book.title}`}
-            className="h-[78%] w-auto max-w-[70%] object-contain group-hover:-translate-y-1 transition-transform duration-300"
-            style={{ filter: 'drop-shadow(3px 4px 7px rgba(0,0,0,0.3))' }}
-            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = placeholder }}
-          />
+    <li className="border-b border-rule last:border-b-0">
+      <Link to={`/book/${book.id}`} className={`group grid gap-x-10 gap-y-2 py-5 ${why ? 'sm:grid-cols-[2fr_3fr]' : 'sm:grid-cols-[1fr_auto] sm:items-baseline'}`}>
+        <h3 className="font-serif text-xl leading-snug text-ink group-hover:underline underline-offset-4 decoration-1">
+          {title}
+        </h3>
+        {why && (
+          <p className="font-serif text-base leading-relaxed text-ink sm:row-span-2">
+            {whyIsMine ? <>&ldquo;{why}&rdquo;</> : why}
+          </p>
         )}
-      </div>
-      <p className={`${redLabel} mt-3`}>{book.genre || 'Libri'}</p>
-      <h3 className="font-serif text-xl leading-snug text-ink mt-1 group-hover:underline underline-offset-4 decoration-1">
-        {title}
-      </h3>
-      {why && (
-        <p className="font-serif text-[15px] leading-relaxed text-ink mt-2">
-          {whyIsMine ? <>&ldquo;{why}&rdquo;</> : why}
+        <p className="font-sans text-[12px] text-muted">
+          {[book.author, status].filter(Boolean).join('  ·  ')}
         </p>
-      )}
-      <p className="font-sans text-[11px] text-ink mt-3">
-        {book.author && <span className="font-semibold">Di {book.author}</span>}
-        {status && <span className="text-muted">{book.author ? '  ·  ' : ''}{status}</span>}
-      </p>
-    </Link>
+      </Link>
+    </li>
   )
 }
 
@@ -154,8 +126,6 @@ export default function WeeklyShelf({ user, canGenerate = false, className = 'mb
     )
   }
 
-  const spans = SPANS[shelf.items.length] ?? SPANS[5]
-
   return (
     <section className={className} style={style}>
       <header className="text-center">
@@ -168,13 +138,10 @@ export default function WeeklyShelf({ user, canGenerate = false, className = 'mb
           <span className="text-muted ml-2">{week.label}</span>
         </p>
       </header>
-      <hr className="border-rule mt-8 mb-8" />
-      <div className="grid grid-cols-1 sm:grid-cols-6 gap-x-6 gap-y-10">
-        {shelf.items.map((item, i) => (
-          <ShelfItem key={item.book.id} item={item} index={i} span={spans[i]} />
-        ))}
-      </div>
-      <hr className="border-rule mt-10 mb-5" />
+      <ul className="max-w-3xl mx-auto mt-10 border-t border-rule">
+        {shelf.items.map((item) => <ShelfItem key={item.book.id} item={item} />)}
+      </ul>
+      <hr className="border-rule mt-4 mb-5" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-sans text-[11px] text-muted">
           {shelf.aiNote ? "Tema e motivazioni scelti dall'AI tra i tuoi libri. " : ''}Ogni lunedì una scelta diversa.

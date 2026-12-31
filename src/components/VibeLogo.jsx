@@ -34,7 +34,7 @@ export default function VibeLogo({ size = 'sm', theme = 'dark' }) {
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4em' }}>
       <span
         style={{
-          fontFamily: 'Inter, system-ui, sans-serif',
+          fontFamily: 'var(--font-sans)',
           fontWeight: 800,
           fontSize: s.vibeFontSize,
           letterSpacing: '0.18em',
@@ -59,7 +59,7 @@ export default function VibeLogo({ size = 'sm', theme = 'dark' }) {
 
       <span
         style={{
-          fontFamily: 'Georgia, serif',
+          fontFamily: 'var(--font-serif)',
           fontStyle: 'italic',
           fontSize: s.readingFontSize,
           color: t.readingColor,

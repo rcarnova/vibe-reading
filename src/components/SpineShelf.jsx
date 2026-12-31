@@ -28,7 +28,11 @@ const FACES = [
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n))
 const spineTitle = (book) => parseTitle(book.title).title.split(/\s*[:([]|\.\s/)[0].replace(/\.$/, '').trim()
-const surname = (author) => (author ?? '').split(',')[0].trim().split(' ').slice(-1)[0]
+const surname = (author) => {
+  const words = (author ?? '').split(',')[0].trim().split(/\s+/)
+  const particle = words.length > 2 && /^(de|di|da|del|della|dal|dalla|la|lo|le|van|von|du)$/i.test(words.at(-2))
+  return words.slice(particle ? -2 : -1).join(' ')
+}
 
 // This week's picks among other books of the library, always the same for the week.
 function arrange(picks, library, seed, tallest) {
