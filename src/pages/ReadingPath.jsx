@@ -51,7 +51,7 @@ Formatta la risposta in modo chiaro con sezioni separate. NON includere un'anali
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'claude-haiku-5-5',
       max_tokens: 2000,
       system:
         'You are a personal reading advisor. You have access to a user\'s reading history and their unread books. Based on their growth goals, recommend a personalized reading path. Always respond in Italian. Be direct, insightful, and make connections between books the user has already read and what they should read next. ' + USER_VOICE_INSTRUCTION,

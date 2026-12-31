@@ -4,12 +4,11 @@
 
 import { requireOwner } from './_auth.js'
 
-const ALLOWED_MODELS = new Set(['claude-haiku-4-5-20251001', 'claude-sonnet-5-6'])
+const ALLOWED_MODELS = new Set(['claude-haiku-5-5', 'claude-sonnet-5-6'])
 const MAX_TOKENS_CAP = 3000
 
-// Claude Sonnet 5.6 always thinks before answering, and thinking counts toward
-// max_tokens: keep it short and leave room for it on top of the answer.
-const THINKING_MODELS = new Set(['claude-sonnet-5-6'])
+// Both models think before answering, and thinking counts toward max_tokens:
+// keep it short (low effort) and leave room for it on top of the answer.
 const THINKING_ROOM = 6000
 
 export const config = { maxDuration: 60 }
@@ -39,7 +38,6 @@ export default async function handler(req, res) {
     return
   }
 
-  const thinks = THINKING_MODELS.has(model)
   const answerTokens = Math.min(max_tokens ?? 1000, MAX_TOKENS_CAP)
 
   try {
@@ -52,8 +50,8 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         model,
-        max_tokens: thinks ? answerTokens + THINKING_ROOM : answerTokens,
-        ...(thinks && { output_config: { effort: 'low' } }),
+        max_tokens: answerTokens + THINKING_ROOM,
+        output_config: { effort: 'low' },
         system,
         messages,
       }),
