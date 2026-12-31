@@ -28,7 +28,7 @@ async function generateProfile(readBooks) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-5',
+      model: 'claude-sonnet-5-6',
       max_tokens: 1500,
       system: `Sei un critico letterario e analista culturale. Rispondi sempre in italiano. ${USER_VOICE_INSTRUCTION}`,
       messages: [{
