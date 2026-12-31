@@ -981,7 +981,7 @@ export default function Home() {
               backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)',
               border: '1px solid rgba(255,255,255,0.3)', borderRadius: '2px',
               padding: '20px 24px', color: 'white',
-              fontSize: '16px', fontFamily: 'Inter, system-ui, sans-serif',
+              fontSize: '16px', fontFamily: 'var(--font-sans)',
               outline: 'none', width: '100%', boxSizing: 'border-box',
             }}
             onFocus={(e) => { e.target.style.borderColor = 'rgba(255,255,255,0.6)' }}
@@ -1020,7 +1020,7 @@ export default function Home() {
                   border: '1px solid rgba(255,255,255,0.4)',
                   padding: '4px 12px',
                   color: 'rgba(255,255,255,0.7)',
-                  fontFamily: 'Inter, system-ui, sans-serif',
+                  fontFamily: 'var(--font-sans)',
                   fontSize: '11px',
                   letterSpacing: '0.05em',
                   flexShrink: 0,
@@ -1041,7 +1041,7 @@ export default function Home() {
                 background: 'transparent',
                 cursor: 'pointer',
                 color: aiEnabled ? 'white' : 'rgba(255,255,255,0.4)',
-                fontFamily: 'Inter, system-ui, sans-serif',
+                fontFamily: 'var(--font-sans)',
                 fontSize: '11px',
                 letterSpacing: '0.05em',
                 boxShadow: aiEnabled ? '0 0 8px rgba(255,255,255,0.25)' : 'none',
