@@ -40,7 +40,7 @@ async function getRecommendations(userInput, toReadBooks, projects, readBooks = 
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'claude-haiku-5-5',
       max_tokens: 800,
       system: 'Sei un consulente di lettura personale. Rispondi sempre in italiano. Sii diretto e coinvolgente. Preferisci suggerire libri già posseduti dall\'utente (✓) rispetto a quelli in wishlist (○), a meno che non sia chiaramente più pertinente. ' + USER_VOICE_INSTRUCTION,
       messages: [{
@@ -166,7 +166,7 @@ async function generateConnection(news, books) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'claude-haiku-5-5',
       max_tokens: 600,
       system: `Sei un consulente culturale. Rispondi sempre in italiano. ${USER_VOICE_INSTRUCTION}`,
       messages: [{
@@ -470,7 +470,7 @@ async function fetchAlmanacConnection(events, books) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'claude-haiku-5-5',
       max_tokens: 400,
       system: 'Sei uno storico e consulente culturale. Rispondi sempre in italiano.',
       messages: [{

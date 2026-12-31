@@ -1108,7 +1108,7 @@ async function fetchCriticalContext(book) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'claude-haiku-5-5',
       max_tokens: 500,
       system: 'Sei un critico letterario. Rispondi sempre in italiano. Sii colto, diretto, mai banale.',
       messages: [{
@@ -1167,7 +1167,7 @@ async function fetchSimilarBooks(book, force = false) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'claude-haiku-5-5',
       max_tokens: 500,
       system: 'Sei un bibliotecario esperto di letteratura. Rispondi sempre in italiano.',
       messages: [{
@@ -1237,7 +1237,7 @@ async function fetchNextStep(book) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'claude-haiku-5-5',
       max_tokens: 300,
       system: `Sei un consulente di lettura personale. Rispondi sempre in italiano. Sii diretto e conciso. ${USER_VOICE_INSTRUCTION}`,
       messages: [{
