@@ -1,4 +1,4 @@
-// Events of the next 7 days from the owner's Google calendars, read through
+// Titles and times of the next 7 days from the owner's calendars, read through
 // their secret iCal addresses. The addresses live only in Vercel env vars and
 // must never appear in a response or in the logs.
 import { requireOwner } from './_auth.js'
