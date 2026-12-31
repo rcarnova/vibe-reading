@@ -6,6 +6,7 @@ import VibeLogo from '../components/VibeLogo'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import WeeklyShelf from '../components/WeeklyShelf'
+import ReadingCircle from '../components/ReadingCircle'
 import ProjectPicker from '../components/ProjectPicker'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import { useCoverImage } from '../hooks/useCoverImage'
@@ -1060,6 +1061,14 @@ export default function Home() {
             </p>
           )}
         </div>
+
+        {/* Reading circle: next meeting, only for the signed-in owner */}
+        {signedIn && (
+          <ReadingCircle
+            className="bg-paper px-6 sm:px-10 py-8"
+            style={{ width: 'min(760px, 92vw)', marginTop: '56px', boxShadow: '0 10px 40px rgba(0,0,0,0.08)' }}
+          />
+        )}
 
         {/* Weekly shelf: an editorial page on paper, the main reading prompt */}
         <WeeklyShelf
