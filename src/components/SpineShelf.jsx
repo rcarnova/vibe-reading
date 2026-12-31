@@ -19,10 +19,10 @@ const INKS = [
 // Lettering styles: class, tracking (em) and average character width (em).
 const FACES = [
   { cls: 'font-sans font-semibold uppercase', track: 0.04, char: 0.7 },
-  { cls: 'font-display font-bold', track: 0, char: 0.5 },
-  { cls: 'font-serif', track: 0, char: 0.47 },
-  { cls: 'font-sans font-medium', track: -0.01, char: 0.53 },
-  { cls: 'font-display italic', track: 0, char: 0.46 },
+  { cls: 'font-display font-bold', track: 0, char: 0.6 },
+  { cls: 'font-serif', track: 0, char: 0.54 },
+  { cls: 'font-sans font-medium', track: -0.01, char: 0.58 },
+  { cls: 'font-display italic', track: 0, char: 0.56 },
   { cls: 'font-sans font-semibold uppercase', track: 0.22, char: 0.88 },
 ]
 
