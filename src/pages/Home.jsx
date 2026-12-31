@@ -6,6 +6,7 @@ import VibeLogo from '../components/VibeLogo'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import WeeklyShelf from '../components/WeeklyShelf'
+import { loadAgenda, AGENDA_MAX } from '../utils/agenda'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import { useCoverImage } from '../hooks/useCoverImage'
 import { generateCoverPlaceholder } from '../utils/generateCoverPlaceholder'
@@ -737,7 +738,8 @@ export default function Home() {
   const textareaRef = useRef(null)
   const resultsRef = useRef(null)
 
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
+  const signedIn = !!user
   const [aiPref, setAiPref] = useState(() => localStorage.getItem('ai-enabled') === 'true')
   // AI runs only for the signed-in owner: the server refuses anyone else.
   const aiEnabled = aiPref && !!user
@@ -747,6 +749,42 @@ export default function Home() {
     setAiPref(newValue)
     localStorage.setItem('ai-enabled', String(newValue))
   }
+
+  // Agenda: filled from Google Calendar and Notion once per tab, then editable.
+  const [agendaInfo, setAgendaInfo] = useState({ loading: false, note: '' })
+
+  async function refreshAgenda() {
+    setAgendaInfo({ loading: true, note: '' })
+    const { text, note } = await loadAgenda()
+    setAgenda(text)
+    sessionStorage.setItem('home-agenda', text)
+    setAgendaInfo({ loading: false, note })
+  }
+
+  useEffect(() => {
+    if (authLoading) return
+    let cancelled = false
+    async function fillAgenda() {
+      if (!signedIn) {
+        // Never leave private appointments on screen after signing out
+        sessionStorage.removeItem('home-agenda')
+        setAgenda('')
+        return
+      }
+      if (sessionStorage.getItem('home-agenda')) return
+      setAgendaInfo({ loading: true, note: '' })
+      const { text, note } = await loadAgenda()
+      if (cancelled) return
+      // Keep what the user typed while it was loading
+      if (!sessionStorage.getItem('home-agenda')) {
+        setAgenda(text)
+        sessionStorage.setItem('home-agenda', text)
+      }
+      setAgendaInfo({ loading: false, note })
+    }
+    fillAgenda()
+    return () => { cancelled = true }
+  }, [authLoading, signedIn])
 
   // Reality bridge state
   const [bridgeBooks, setBridgeBooks] = useState([])
@@ -781,6 +819,8 @@ export default function Home() {
     // Connection already hydrated from sessionStorage in useState initializer (if < 6h old).
     // Still fetch books + news so bridgeBooks/bridgeNews are populated for URL resolution + refresh.
 
+    if (authLoading) return
+
     async function init() {
       setLoadingConnection(true)
       try {
@@ -812,7 +852,7 @@ export default function Home() {
     }
 
     init()
-  }, [])
+  }, [authLoading, aiEnabled])
 
   // Fetch active work projects + compute connected books on mount
   useEffect(() => {
@@ -836,7 +876,7 @@ export default function Home() {
     }
 
     initWork()
-  }, [])
+  }, [aiEnabled])
 
   async function handleRefreshWorkBooks() {
     if (!aiEnabled) return
@@ -882,7 +922,7 @@ export default function Home() {
     }
 
     initAlmanac()
-  }, [])
+  }, [aiEnabled])
 
   async function handleRefreshAlmanac() {
     if (!aiEnabled) return
@@ -1090,16 +1130,31 @@ export default function Home() {
 
           {/* Agenda input */}
           <div className="flex flex-col gap-1.5">
-            <label
-              className="font-sans uppercase tracking-[0.18em]"
-              style={{ fontSize: '11px', color: '#6B6B6B' }}
-            >
-              Cosa hai in agenda?
-            </label>
-            <input
-              type="text"
+            <div className="flex items-baseline justify-between gap-3">
+              <label
+                htmlFor="home-agenda"
+                className="font-sans uppercase tracking-[0.18em]"
+                style={{ fontSize: '11px', color: '#6B6B6B' }}
+              >
+                Cosa hai in agenda?
+              </label>
+              {signedIn && (
+                <button
+                  type="button"
+                  onClick={refreshAgenda}
+                  disabled={agendaInfo.loading}
+                  className="font-sans text-[11px] underline underline-offset-2 disabled:no-underline"
+                  style={{ color: '#4A4A4A' }}
+                >
+                  {agendaInfo.loading ? 'Leggo calendari e Notion…' : 'Aggiorna da calendari e Notion'}
+                </button>
+              )}
+            </div>
+            <textarea
+              id="home-agenda"
+              rows={Math.min(8, Math.max(1, agenda.split('\n').length))}
               value={agenda}
-              maxLength={150}
+              maxLength={AGENDA_MAX}
               onChange={(e) => {
                 const v = e.target.value
                 setAgenda(v)
@@ -1117,6 +1172,8 @@ export default function Home() {
                 fontSize: '14px',
                 fontFamily: 'Inter, system-ui, sans-serif',
                 outline: 'none',
+                resize: 'vertical',
+                lineHeight: 1.5,
                 width: '100%',
                 boxSizing: 'border-box',
               }}
@@ -1124,6 +1181,9 @@ export default function Home() {
               onBlur={(e) => { e.target.style.borderColor = 'rgba(255,255,255,0.25)' }}
               className="placeholder:text-white/40 transition-colors"
             />
+            {signedIn && agendaInfo.note && (
+              <p className="font-sans text-[11px]" style={{ color: '#4A4A4A' }}>{agendaInfo.note}</p>
+            )}
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-3">
